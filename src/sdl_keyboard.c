@@ -16,7 +16,7 @@ static lv_obj_t *focused_textarea(lswf_window_t *win)
     return NULL;
 }
 
-static uint32_t map_key(const SDL_KeyboardEvent *event)
+static uint32_t map_key(const SDL_KeyboardEvent *event, bool text_focused)
 {
     switch (event->key) {
         case SDLK_LEFT:      return LV_KEY_LEFT;
@@ -31,8 +31,26 @@ static uint32_t map_key(const SDL_KeyboardEvent *event)
         case SDLK_KP_ENTER:  return LV_KEY_ENTER;
         case SDLK_ESCAPE:   return LV_KEY_ESC;
         case SDLK_TAB:      return (event->mod & SDL_KMOD_SHIFT) ? LV_KEY_PREV : LV_KEY_NEXT;
-        default:            return 0;
+        case SDLK_KP_0:      return '0';
+        case SDLK_KP_1:      return '1';
+        case SDLK_KP_2:      return '2';
+        case SDLK_KP_3:      return '3';
+        case SDLK_KP_4:      return '4';
+        case SDLK_KP_5:      return '5';
+        case SDLK_KP_6:      return '6';
+        case SDLK_KP_7:      return '7';
+        case SDLK_KP_8:      return '8';
+        case SDLK_KP_9:      return '9';
+        case SDLK_KP_PERIOD: return '.';
+        case SDLK_KP_PLUS:   return '+';
+        case SDLK_KP_MINUS:  return '-';
+        case SDLK_KP_MULTIPLY: return '*';
+        case SDLK_KP_DIVIDE: return '/';
+        case SDLK_KP_EQUALS: return '=';
+        default: break;
     }
+    if (text_focused || (event->mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI))) return 0;
+    return event->key >= 0x21 && event->key < 0x7f ? (uint32_t)event->key : 0;
 }
 
 bool lswf_sdl_keyboard_create(lswf_window_t *win)
@@ -70,7 +88,7 @@ void lswf_sdl_keyboard_process_event(lswf_window_t *win, const SDL_Event *event)
             if (event->key.key == SDLK_ESCAPE) lswf_sdl_ime_cancel();
             return;
         }
-        win->key = map_key(&event->key);
+        win->key = map_key(&event->key, focused_textarea(win) != NULL);
         if (win->key) {
             win->key_state = LV_INDEV_STATE_PRESSED;
             lv_indev_read(win->keyboard);
