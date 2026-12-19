@@ -3,7 +3,6 @@
 static lv_indev_t *keyboard;
 static uint32_t key;
 static lv_indev_state_t state;
-static bool text_input_requested;
 
 static void read_keyboard(lv_indev_t *indev, lv_indev_data_t *data)
 {
@@ -54,7 +53,6 @@ lv_indev_t *lswf_sdl_keyboard_create(lv_display_t *display)
 
     key = 0;
     state = LV_INDEV_STATE_RELEASED;
-    text_input_requested = false;
     lv_group_set_default(group);
     lv_indev_set_type(keyboard, LV_INDEV_TYPE_KEYPAD);
     lv_indev_set_display(keyboard, display);
@@ -66,20 +64,7 @@ lv_indev_t *lswf_sdl_keyboard_create(lv_display_t *display)
 
 void lswf_sdl_keyboard_sync(void)
 {
-    SDL_Window *window = lswf_sdl_display_get_window();
-    if (!window || !keyboard) return;
-
-    bool wanted = focused_textarea() && SDL_GetKeyboardFocus() == window;
-    if (wanted == text_input_requested) return;
-    text_input_requested = wanted;
-
-    if (wanted) {
-        if (!SDL_StartTextInput(window)) {
-            SDL_Log("Unable to start text input: %s", SDL_GetError());
-        }
-    } else if (SDL_TextInputActive(window)) {
-        SDL_StopTextInput(window);
-    }
+    lswf_sdl_ime_sync(focused_textarea());
 }
 
 void lswf_sdl_keyboard_process_event(const SDL_Event *event)
@@ -87,12 +72,13 @@ void lswf_sdl_keyboard_process_event(const SDL_Event *event)
     if (!keyboard) return;
     SDL_WindowID window_id = SDL_GetWindowID(lswf_sdl_display_get_window());
 
-    if (event->type == SDL_EVENT_TEXT_INPUT && event->text.windowID == window_id) {
-        lv_obj_t *textarea = focused_textarea();
-        if (textarea && event->text.text) {
-            lv_textarea_add_text(textarea, event->text.text);
-        }
+    if (event->type == SDL_EVENT_TEXT_INPUT || event->type == SDL_EVENT_TEXT_EDITING) {
+        lswf_sdl_ime_process_event(event, focused_textarea());
     } else if (event->type == SDL_EVENT_KEY_DOWN && event->key.windowID == window_id) {
+        if (lswf_sdl_ime_is_composing()) {
+            if (event->key.key == SDLK_ESCAPE) lswf_sdl_ime_cancel();
+            return;
+        }
         key = map_key(&event->key);
         if (key) {
             state = LV_INDEV_STATE_PRESSED;
@@ -105,10 +91,6 @@ void lswf_sdl_keyboard_process_event(const SDL_Event *event)
 
 void lswf_sdl_keyboard_destroy(void)
 {
-    SDL_Window *window = lswf_sdl_display_get_window();
-    if (window && SDL_TextInputActive(window)) {
-        SDL_StopTextInput(window);
-    }
+    lswf_sdl_ime_destroy();
     keyboard = NULL;
-    text_input_requested = false;
 }

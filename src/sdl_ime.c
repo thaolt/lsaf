@@ -1,0 +1,267 @@
+#include "sdl_driver.h"
+
+static lv_obj_t *active_field;
+static bool password_mode;
+static bool multiline;
+static bool composing;
+static uint32_t composition_anchor;
+static uint32_t composition_cursor;
+static bool composition_cursor_visible;
+static lv_obj_t *preedit;
+static lv_obj_t *preedit_caret;
+static SDL_Rect last_area;
+static bool area_valid;
+
+static void clear_preedit(void)
+{
+    composing = false;
+    if (preedit_caret) {
+        lv_obj_delete(preedit_caret);
+        preedit_caret = NULL;
+    }
+    if (preedit) {
+        lv_obj_delete(preedit);
+        preedit = NULL;
+    }
+}
+
+static int32_t clamp_coordinate(int32_t value, int32_t min, int32_t max)
+{
+    return LV_MIN(LV_MAX(value, min), max);
+}
+
+static lv_point_t field_caret(lv_obj_t *textarea)
+{
+    lv_obj_update_layout(textarea);
+    lv_obj_t *label = lv_textarea_get_label(textarea);
+    lv_point_t pos;
+    lv_area_t label_area, content;
+    lv_label_get_letter_pos(label, lv_textarea_get_cursor_pos(textarea), &pos);
+    lv_obj_get_coords(label, &label_area);
+    lv_obj_get_content_coords(textarea, &content);
+    pos.x = clamp_coordinate(label_area.x1 + pos.x, content.x1, content.x2);
+    pos.y = clamp_coordinate(label_area.y1 + pos.y, content.y1, content.y2);
+    return pos;
+}
+
+static lv_point_t layout_preedit(lv_point_t pos, int32_t line_height)
+{
+    if (!preedit) return pos;
+
+    lv_display_t *display = lv_obj_get_display(active_field);
+    int32_t width = lv_display_get_horizontal_resolution(display);
+    int32_t height = lv_display_get_vertical_resolution(display);
+    pos.x = clamp_coordinate(pos.x, 0, width - 1);
+    pos.y = clamp_coordinate(pos.y, 0, LV_MAX(0, height - line_height));
+
+    int32_t max_width = LV_MAX(1, width - pos.x);
+    if (lv_obj_get_style_max_width(preedit, LV_PART_MAIN) != max_width) {
+        lv_obj_set_style_max_width(preedit, max_width, LV_PART_MAIN);
+    }
+    if (lv_obj_get_x(preedit) != pos.x || lv_obj_get_y(preedit) != pos.y) {
+        lv_obj_set_pos(preedit, pos.x, pos.y);
+    }
+    lv_obj_update_layout(preedit);
+
+    lv_point_t caret_pos;
+    lv_label_get_letter_pos(preedit, composition_cursor, &caret_pos);
+    pos.x = clamp_coordinate(pos.x + caret_pos.x, 0, width - 1);
+    pos.y = clamp_coordinate(pos.y + caret_pos.y, 0, LV_MAX(0, height - line_height));
+
+    if (preedit_caret) {
+        if (lv_obj_get_x(preedit_caret) != pos.x || lv_obj_get_y(preedit_caret) != pos.y) {
+            lv_obj_set_pos(preedit_caret, pos.x, pos.y);
+        }
+        if (lv_obj_get_width(preedit_caret) != 1 || lv_obj_get_height(preedit_caret) != line_height) {
+            lv_obj_set_size(preedit_caret, 1, line_height);
+        }
+        lv_obj_set_hidden(preedit_caret, !composition_cursor_visible);
+    }
+    return pos;
+}
+
+static void update_input_area(SDL_Window *window)
+{
+    lv_obj_t *label = lv_textarea_get_label(active_field);
+    const lv_font_t *font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+    int32_t line_height = lv_font_get_line_height(font);
+    lv_point_t pos = layout_preedit(field_caret(active_field), line_height);
+
+    lv_display_t *display = lv_obj_get_display(active_field);
+    int width, height;
+    if (!SDL_GetWindowSize(window, &width, &height)) return;
+
+    int32_t display_width = lv_display_get_horizontal_resolution(display);
+    int32_t display_height = lv_display_get_vertical_resolution(display);
+    if (width <= 0 || height <= 0 || display_width <= 0 || display_height <= 0) return;
+
+    SDL_Rect area = {
+        .x = clamp_coordinate((int64_t)pos.x * width / display_width, 0, width - 1),
+        .y = clamp_coordinate((int64_t)pos.y * height / display_height, 0, height - 1),
+        .w = 1,
+        .h = LV_MAX(1, (int64_t)line_height * height / display_height),
+    };
+    area.h = LV_MIN(area.h, height - area.y);
+    if (area_valid && SDL_RectsEqual(&last_area, &area)) return;
+    if (SDL_SetTextInputArea(window, &area, 0)) {
+        last_area = area;
+        area_valid = true;
+    }
+}
+
+static void create_preedit(void)
+{
+    lv_obj_t *source = lv_textarea_get_label(active_field);
+    lv_obj_t *layer = lv_display_get_layer_top(lv_obj_get_display(active_field));
+    preedit = lv_label_create(layer);
+    if (!preedit) return;
+
+    lv_obj_set_clickable(preedit, false);
+    lv_obj_set_scrollable(preedit, false);
+    lv_obj_set_click_focusable(preedit, false);
+    lv_obj_set_style_text_font(preedit, lv_obj_get_style_text_font(source, LV_PART_MAIN), LV_PART_MAIN);
+    lv_obj_set_style_text_letter_space(preedit, lv_obj_get_style_text_letter_space(source, LV_PART_MAIN), LV_PART_MAIN);
+    lv_obj_set_style_text_line_space(preedit, lv_obj_get_style_text_line_space(source, LV_PART_MAIN), LV_PART_MAIN);
+    lv_obj_set_style_text_color(preedit, lv_obj_get_style_text_color_filtered(source, LV_PART_MAIN), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(preedit, lv_obj_get_style_bg_color_filtered(active_field, LV_PART_MAIN), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(preedit, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_text_decor(preedit, LV_TEXT_DECOR_UNDERLINE, LV_PART_MAIN);
+    lv_obj_set_style_text_color(preedit, lv_obj_get_style_text_color_filtered(source, LV_PART_SELECTED), LV_PART_SELECTED);
+    lv_obj_set_style_bg_color(preedit, lv_obj_get_style_bg_color_filtered(source, LV_PART_SELECTED), LV_PART_SELECTED);
+    lv_label_set_long_mode(preedit, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(preedit, LV_SIZE_CONTENT);
+
+    preedit_caret = lv_obj_create(layer);
+    if (preedit_caret) {
+        lv_obj_remove_style_all(preedit_caret);
+        lv_obj_set_clickable(preedit_caret, false);
+        lv_obj_set_scrollable(preedit_caret, false);
+        lv_obj_set_click_focusable(preedit_caret, false);
+        lv_obj_set_style_bg_color(preedit_caret, lv_obj_get_style_text_color_filtered(source, LV_PART_MAIN), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(preedit_caret, LV_OPA_COVER, LV_PART_MAIN);
+    }
+}
+
+static void update_preedit(const SDL_TextEditingEvent *edit)
+{
+    if (!edit->text || !*edit->text) {
+        clear_preedit();
+        return;
+    }
+
+    if (!composing) {
+        composition_anchor = lv_textarea_get_cursor_pos(active_field);
+        composing = true;
+    }
+    if (!preedit) create_preedit();
+    if (!preedit) return;
+
+    uint32_t length = (uint32_t)SDL_utf8strlen(edit->text);
+    if (password_mode) {
+        char *masked = SDL_malloc((size_t)length + 1);
+        if (!masked) return;
+        SDL_memset(masked, '*', length);
+        masked[length] = '\0';
+        lv_label_set_text(preedit, masked);
+        SDL_free(masked);
+    } else {
+        lv_label_set_text(preedit, edit->text);
+    }
+
+    composition_cursor_visible = edit->start >= 0;
+    composition_cursor = composition_cursor_visible ? LV_MIN((uint32_t)edit->start, length) : length;
+    if (composition_cursor_visible && edit->length > 0) {
+        uint32_t selection_length = LV_MIN((uint32_t)edit->length, length - composition_cursor);
+        lv_label_set_text_selection_start(preedit, composition_cursor);
+        lv_label_set_text_selection_end(preedit, composition_cursor + selection_length);
+    } else {
+        lv_label_set_text_selection_start(preedit, LV_LABEL_TEXT_SELECTION_OFF);
+        lv_label_set_text_selection_end(preedit, LV_LABEL_TEXT_SELECTION_OFF);
+    }
+}
+
+static void stop_text_input(SDL_Window *window)
+{
+    clear_preedit();
+    if (window && SDL_TextInputActive(window)) {
+        SDL_ClearComposition(window);
+        SDL_StopTextInput(window);
+    }
+    if (window && area_valid) SDL_SetTextInputArea(window, NULL, 0);
+    active_field = NULL;
+    area_valid = false;
+}
+
+static void start_text_input(SDL_Window *window)
+{
+    update_input_area(window);
+    SDL_PropertiesID props = SDL_CreateProperties();
+    if (!props) {
+        SDL_Log("Unable to create text input properties: %s", SDL_GetError());
+        return;
+    }
+    SDL_SetNumberProperty(props, SDL_PROP_TEXTINPUT_TYPE_NUMBER,
+                          password_mode ? SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN : SDL_TEXTINPUT_TYPE_TEXT);
+    SDL_SetBooleanProperty(props, SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, multiline);
+    if (password_mode) SDL_SetBooleanProperty(props, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, false);
+    if (!SDL_StartTextInputWithProperties(window, props)) {
+        SDL_Log("Unable to start text input: %s", SDL_GetError());
+    }
+    SDL_DestroyProperties(props);
+}
+
+void lswf_sdl_ime_sync(lv_obj_t *textarea)
+{
+    SDL_Window *window = lswf_sdl_display_get_window();
+    if (!window || SDL_GetKeyboardFocus() != window) textarea = NULL;
+
+    bool masked = textarea && lv_textarea_get_password_mode(textarea);
+    bool multiple_lines = textarea && !lv_textarea_get_one_line(textarea);
+    if (textarea != active_field || (textarea && (masked != password_mode || multiple_lines != multiline))) {
+        stop_text_input(window);
+        if (!textarea) return;
+        active_field = textarea;
+        password_mode = masked;
+        multiline = multiple_lines;
+        start_text_input(window);
+    } else if (active_field) {
+        if (composing && lv_textarea_get_cursor_pos(active_field) != composition_anchor) {
+            lswf_sdl_ime_cancel();
+        }
+        update_input_area(window);
+    }
+}
+
+void lswf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea)
+{
+    if (!textarea || textarea != active_field) return;
+
+    SDL_Window *window = lswf_sdl_display_get_window();
+    if (!window || !SDL_TextInputActive(window)) return;
+    SDL_WindowID window_id = SDL_GetWindowID(window);
+
+    if (event->type == SDL_EVENT_TEXT_EDITING && event->edit.windowID == window_id) {
+        update_preedit(&event->edit);
+        update_input_area(window);
+    } else if (event->type == SDL_EVENT_TEXT_INPUT && event->text.windowID == window_id) {
+        clear_preedit();
+        if (event->text.text) lv_textarea_add_text(textarea, event->text.text);
+    }
+}
+
+bool lswf_sdl_ime_is_composing(void)
+{
+    return composing;
+}
+
+void lswf_sdl_ime_cancel(void)
+{
+    SDL_Window *window = lswf_sdl_display_get_window();
+    if (window && SDL_TextInputActive(window)) SDL_ClearComposition(window);
+    clear_preedit();
+}
+
+void lswf_sdl_ime_destroy(void)
+{
+    stop_text_input(lswf_sdl_display_get_window());
+}

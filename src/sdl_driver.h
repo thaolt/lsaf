@@ -13,5 +13,10 @@ lv_indev_t *lswf_sdl_keyboard_create(lv_display_t *display);
 void lswf_sdl_keyboard_process_event(const SDL_Event *event);
 void lswf_sdl_keyboard_sync(void);
 void lswf_sdl_keyboard_destroy(void);
+void lswf_sdl_ime_sync(lv_obj_t *textarea);
+void lswf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea);
+bool lswf_sdl_ime_is_composing(void);
+void lswf_sdl_ime_cancel(void);
+void lswf_sdl_ime_destroy(void);
 
 #endif

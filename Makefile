@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 CPPFLAGS += -DLV_CONF_SKIP -Iinclude -Ilvgl/include $(shell pkg-config --cflags sdl3)
 LDLIBS += $(shell pkg-config --libs sdl3) -lm
 
-COMMON_SOURCES := src/lswf.c src/sdl_mouse.c src/sdl_keyboard.c $(shell find lvgl/src -name '*.c')
+COMMON_SOURCES := src/lswf.c src/sdl_mouse.c src/sdl_keyboard.c src/sdl_ime.c $(shell find lvgl/src -name '*.c')
 SOURCES := src/sdl_display.c $(COMMON_SOURCES)
 OBJECTS := $(SOURCES:%.c=build/%.o)
 GPU_SOURCES := src/sdl_display_gpu.c $(COMMON_SOURCES)

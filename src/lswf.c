@@ -9,6 +9,7 @@ static uint32_t tick(void)
 
 bool lswf_init(const char *title, int width, int height)
 {
+    SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_Log("%s", SDL_GetError());
         return false;
