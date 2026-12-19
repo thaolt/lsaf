@@ -1,0 +1,41 @@
+# GNU Make build directory and sample executables
+/build/
+
+# Object files, dependency files and compiled libraries
+*.o
+*.obj
+*.d
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.dSYM/
+
+# Debugging, profiling and coverage artifacts
+/core
+/core.[0-9]*
+*.core
+*.gcda
+*.gcno
+*.gcov
+*.profraw
+*.profdata
+*.log
+
+# Generated tooling files
+/.cache/
+/compile_commands.json
+
+# Editor backups and temporary files
+*~
+*.swp
+*.swo
+*.tmp
+
+# Operating system metadata
+.DS_Store
+Thumbs.db
