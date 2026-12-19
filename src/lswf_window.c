@@ -1,0 +1,91 @@
+#include "sdl_driver.h"
+
+static lswf_window_t *windows;
+
+static void free_window(lswf_window_t *win)
+{
+    lswf_sdl_ime_window_closed(win->window);
+    lv_indev_delete(win->keyboard);
+    lv_indev_delete(win->mouse);
+    lv_group_delete(win->group);
+    lv_display_delete(win->display);
+    SDL_DestroyTexture(win->texture);
+    SDL_DestroyRenderer(win->renderer);
+    SDL_DestroyWindow(win->window);
+    SDL_free(win->pixels);
+    SDL_free(win);
+}
+
+lswf_window_t *lswf_window_create(const char *title, int width, int height)
+{
+    lswf_window_t *win = SDL_calloc(1, sizeof(*win));
+    if (!win) return NULL;
+
+    if (!lswf_sdl_display_create(win, title, width, height) || !lswf_sdl_mouse_create(win) ||
+        !lswf_sdl_keyboard_create(win)) {
+        free_window(win);
+        return NULL;
+    }
+
+    win->id = SDL_GetWindowID(win->window);
+    win->next = windows;
+    windows = win;
+    lswf_window_make_current(win);
+    return win;
+}
+
+void lswf_window_make_current(lswf_window_t *window)
+{
+    lv_display_set_default(window->display);
+    lv_group_set_default(window->group);
+}
+
+lv_display_t *lswf_window_get_display(lswf_window_t *window)
+{
+    return window->display;
+}
+
+void lswf_window_set_title(lswf_window_t *window, const char *title)
+{
+    SDL_SetWindowTitle(window->window, title);
+}
+
+void lswf_window_destroy(lswf_window_t *window)
+{
+    window->closing = true;
+}
+
+lswf_window_t *lswf_window_from_id(SDL_WindowID id)
+{
+    lswf_window_t *win = windows;
+    while (win && win->id != id) win = win->next;
+    return win;
+}
+
+bool lswf_window_is_empty(void)
+{
+    return windows == NULL;
+}
+
+void lswf_window_reap(void)
+{
+    lswf_window_t **link = &windows;
+    while (*link) {
+        lswf_window_t *win = *link;
+        if (win->closing) {
+            *link = win->next;
+            free_window(win);
+        } else {
+            link = &win->next;
+        }
+    }
+}
+
+void lswf_window_destroy_all(void)
+{
+    while (windows) {
+        lswf_window_t *win = windows;
+        windows = win->next;
+        free_window(win);
+    }
+}

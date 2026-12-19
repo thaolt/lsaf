@@ -1,20 +1,15 @@
 #include "sdl_driver.h"
 
-static lv_indev_t *keyboard;
-static uint32_t key;
-static lv_indev_state_t state;
-
 static void read_keyboard(lv_indev_t *indev, lv_indev_data_t *data)
 {
-    (void)indev;
-    data->key = key;
-    data->state = state;
+    lswf_window_t *win = lv_indev_get_user_data(indev);
+    data->key = win->key;
+    data->state = win->key_state;
 }
 
-static lv_obj_t *focused_textarea(void)
+static lv_obj_t *focused_textarea(lswf_window_t *win)
 {
-    lv_group_t *group = keyboard ? lv_indev_get_group(keyboard) : NULL;
-    lv_obj_t *obj = group ? lv_group_get_focused(group) : NULL;
+    lv_obj_t *obj = win && win->group ? lv_group_get_focused(win->group) : NULL;
     if (obj && lv_obj_has_class(obj, &lv_textarea_class) && !lv_obj_has_state(obj, LV_STATE_DISABLED)) {
         return obj;
     }
@@ -40,57 +35,47 @@ static uint32_t map_key(const SDL_KeyboardEvent *event)
     }
 }
 
-lv_indev_t *lswf_sdl_keyboard_create(lv_display_t *display)
+bool lswf_sdl_keyboard_create(lswf_window_t *win)
 {
-    lv_group_t *group = lv_group_create();
-    if (!group) return NULL;
+    win->group = lv_group_create();
+    if (!win->group) return false;
 
-    keyboard = lv_indev_create();
-    if (!keyboard) {
-        lv_group_delete(group);
-        return NULL;
-    }
+    win->keyboard = lv_indev_create();
+    if (!win->keyboard) return false;
 
-    key = 0;
-    state = LV_INDEV_STATE_RELEASED;
-    lv_group_set_default(group);
-    lv_indev_set_type(keyboard, LV_INDEV_TYPE_KEYPAD);
-    lv_indev_set_display(keyboard, display);
-    lv_indev_set_group(keyboard, group);
-    lv_indev_set_read_cb(keyboard, read_keyboard);
-    lv_indev_set_mode(keyboard, LV_INDEV_MODE_EVENT);
-    return keyboard;
+    win->key = 0;
+    win->key_state = LV_INDEV_STATE_RELEASED;
+    lv_indev_set_user_data(win->keyboard, win);
+    lv_indev_set_type(win->keyboard, LV_INDEV_TYPE_KEYPAD);
+    lv_indev_set_display(win->keyboard, win->display);
+    lv_indev_set_group(win->keyboard, win->group);
+    lv_indev_set_read_cb(win->keyboard, read_keyboard);
+    lv_indev_set_mode(win->keyboard, LV_INDEV_MODE_EVENT);
+    return true;
 }
 
 void lswf_sdl_keyboard_sync(void)
 {
-    lswf_sdl_ime_sync(focused_textarea());
+    SDL_Window *focus = SDL_GetKeyboardFocus();
+    lswf_window_t *win = focus ? lswf_window_from_id(SDL_GetWindowID(focus)) : NULL;
+    lswf_sdl_ime_sync(win ? win->window : NULL, focused_textarea(win));
 }
 
-void lswf_sdl_keyboard_process_event(const SDL_Event *event)
+void lswf_sdl_keyboard_process_event(lswf_window_t *win, const SDL_Event *event)
 {
-    if (!keyboard) return;
-    SDL_WindowID window_id = SDL_GetWindowID(lswf_sdl_display_get_window());
-
     if (event->type == SDL_EVENT_TEXT_INPUT || event->type == SDL_EVENT_TEXT_EDITING) {
-        lswf_sdl_ime_process_event(event, focused_textarea());
-    } else if (event->type == SDL_EVENT_KEY_DOWN && event->key.windowID == window_id) {
+        lswf_sdl_ime_process_event(event, focused_textarea(win));
+    } else if (event->type == SDL_EVENT_KEY_DOWN) {
         if (lswf_sdl_ime_is_composing()) {
             if (event->key.key == SDLK_ESCAPE) lswf_sdl_ime_cancel();
             return;
         }
-        key = map_key(&event->key);
-        if (key) {
-            state = LV_INDEV_STATE_PRESSED;
-            lv_indev_read(keyboard);
-            state = LV_INDEV_STATE_RELEASED;
-            lv_indev_read(keyboard);
+        win->key = map_key(&event->key);
+        if (win->key) {
+            win->key_state = LV_INDEV_STATE_PRESSED;
+            lv_indev_read(win->keyboard);
+            win->key_state = LV_INDEV_STATE_RELEASED;
+            lv_indev_read(win->keyboard);
         }
     }
-}
-
-void lswf_sdl_keyboard_destroy(void)
-{
-    lswf_sdl_ime_destroy();
-    keyboard = NULL;
 }

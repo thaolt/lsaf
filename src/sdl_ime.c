@@ -11,6 +11,7 @@ static lv_obj_t *preedit;
 static lv_obj_t *preedit_caret;
 static SDL_Rect last_area;
 static bool area_valid;
+static SDL_Window *active_window;
 
 static void clear_preedit(void)
 {
@@ -180,15 +181,16 @@ static void update_preedit(const SDL_TextEditingEvent *edit)
     }
 }
 
-static void stop_text_input(SDL_Window *window)
+static void stop_text_input(void)
 {
     clear_preedit();
-    if (window && SDL_TextInputActive(window)) {
-        SDL_ClearComposition(window);
-        SDL_StopTextInput(window);
+    if (active_window && SDL_TextInputActive(active_window)) {
+        SDL_ClearComposition(active_window);
+        SDL_StopTextInput(active_window);
     }
-    if (window && area_valid) SDL_SetTextInputArea(window, NULL, 0);
+    if (active_window && area_valid) SDL_SetTextInputArea(active_window, NULL, 0);
     active_field = NULL;
+    active_window = NULL;
     area_valid = false;
 }
 
@@ -210,17 +212,17 @@ static void start_text_input(SDL_Window *window)
     SDL_DestroyProperties(props);
 }
 
-void lswf_sdl_ime_sync(lv_obj_t *textarea)
+void lswf_sdl_ime_sync(SDL_Window *window, lv_obj_t *textarea)
 {
-    SDL_Window *window = lswf_sdl_display_get_window();
-    if (!window || SDL_GetKeyboardFocus() != window) textarea = NULL;
+    if (!window) textarea = NULL;
 
     bool masked = textarea && lv_textarea_get_password_mode(textarea);
     bool multiple_lines = textarea && !lv_textarea_get_one_line(textarea);
     if (textarea != active_field || (textarea && (masked != password_mode || multiple_lines != multiline))) {
-        stop_text_input(window);
+        stop_text_input();
         if (!textarea) return;
         active_field = textarea;
+        active_window = window;
         password_mode = masked;
         multiline = multiple_lines;
         start_text_input(window);
@@ -228,7 +230,7 @@ void lswf_sdl_ime_sync(lv_obj_t *textarea)
         if (composing && lv_textarea_get_cursor_pos(active_field) != composition_anchor) {
             lswf_sdl_ime_cancel();
         }
-        update_input_area(window);
+        update_input_area(active_window);
     }
 }
 
@@ -236,7 +238,7 @@ void lswf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea)
 {
     if (!textarea || textarea != active_field) return;
 
-    SDL_Window *window = lswf_sdl_display_get_window();
+    SDL_Window *window = active_window;
     if (!window || !SDL_TextInputActive(window)) return;
     SDL_WindowID window_id = SDL_GetWindowID(window);
 
@@ -256,12 +258,11 @@ bool lswf_sdl_ime_is_composing(void)
 
 void lswf_sdl_ime_cancel(void)
 {
-    SDL_Window *window = lswf_sdl_display_get_window();
-    if (window && SDL_TextInputActive(window)) SDL_ClearComposition(window);
+    if (active_window && SDL_TextInputActive(active_window)) SDL_ClearComposition(active_window);
     clear_preedit();
 }
 
-void lswf_sdl_ime_destroy(void)
+void lswf_sdl_ime_window_closed(SDL_Window *window)
 {
-    stop_text_input(lswf_sdl_display_get_window());
+    if (window && window == active_window) stop_text_input();
 }

@@ -2,9 +2,45 @@
 #include "sdl_driver.h"
 #include <SDL3/SDL.h>
 
+static bool running;
+static bool quit_on_last_window = true;
+
 static uint32_t tick(void)
 {
     return (uint32_t)SDL_GetTicks();
+}
+
+static SDL_WindowID event_window_id(const SDL_Event *event)
+{
+    switch (event->type) {
+        case SDL_EVENT_MOUSE_MOTION:      return event->motion.windowID;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:   return event->button.windowID;
+        case SDL_EVENT_KEY_DOWN:          return event->key.windowID;
+        case SDL_EVENT_TEXT_INPUT:        return event->text.windowID;
+        case SDL_EVENT_TEXT_EDITING:      return event->edit.windowID;
+        case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+        case SDL_EVENT_WINDOW_FOCUS_LOST: return event->window.windowID;
+        default:                          return 0;
+    }
+}
+
+static void dispatch(const SDL_Event *event)
+{
+    if (event->type == SDL_EVENT_QUIT) {
+        running = false;
+        return;
+    }
+
+    lswf_window_t *win = lswf_window_from_id(event_window_id(event));
+    if (!win) return;
+
+    if (event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+        lswf_window_destroy(win);
+        return;
+    }
+    lswf_sdl_mouse_process_event(win, event);
+    lswf_sdl_keyboard_process_event(win, event);
 }
 
 bool lswf_init(const char *title, int width, int height)
@@ -18,8 +54,7 @@ bool lswf_init(const char *title, int width, int height)
     lv_init();
     lv_tick_set_cb(tick);
 
-    lv_display_t *display = lswf_sdl_display_create(title, width, height);
-    if (!display || !lswf_sdl_mouse_create(display) || !lswf_sdl_keyboard_create(display)) {
+    if (!lswf_window_create(title, width, height)) {
         lswf_deinit();
         return false;
     }
@@ -28,29 +63,43 @@ bool lswf_init(const char *title, int width, int height)
 
 void lswf_run(void)
 {
-    bool running = true;
+    SDL_Event event;
+    running = true;
     lswf_sdl_keyboard_sync();
     while (running) {
-        SDL_Event event;
         while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
-                running = false;
-            }
-            lswf_sdl_mouse_process_event(&event);
-            lswf_sdl_keyboard_process_event(&event);
+            dispatch(&event);
             lswf_sdl_keyboard_sync();
         }
         uint32_t delay = lv_timer_handler();
+        lswf_window_reap();
         lswf_sdl_keyboard_sync();
-        if (delay > 5) delay = 5;
-        if (delay > 0) SDL_Delay(delay);
+        if (lswf_window_is_empty()) {
+            if (quit_on_last_window) {
+                running = false;
+            } else if (SDL_WaitEventTimeout(&event, 100)) {
+                dispatch(&event);
+            }
+        } else {
+            if (delay > 5) delay = 5;
+            if (delay > 0) SDL_Delay(delay);
+        }
     }
 }
 
 void lswf_deinit(void)
 {
-    lswf_sdl_keyboard_destroy();
+    lswf_window_destroy_all();
     lv_deinit();
-    lswf_sdl_display_destroy();
     SDL_Quit();
+}
+
+void lswf_quit(void)
+{
+    running = false;
+}
+
+void lswf_set_quit_on_last_window(bool enable)
+{
+    quit_on_last_window = enable;
 }
