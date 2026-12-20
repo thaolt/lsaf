@@ -12,6 +12,7 @@ static void poll_mouse(lv_timer_t *timer)
 {
     lv_indev_t *mouse = lv_timer_get_user_data(timer);
     lswf_window_t *win = lv_indev_get_user_data(mouse);
+    if (win->closing) return;
     lswf_context_t previous = lswf_enter_window(win);
     lv_indev_read(mouse);
     lswf_leave_window(win, previous);

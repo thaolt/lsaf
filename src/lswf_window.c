@@ -1,9 +1,11 @@
 #include "sdl_driver.h"
 
 static lswf_window_t *windows;
+static lswf_window_t *main_window;
 
 static void free_window(lswf_window_t *win)
 {
+    if (win == main_window) main_window = NULL;
     lswf_sdl_ime_window_closed(win->window);
     lv_indev_delete(win->keyboard);
     lv_indev_delete(win->mouse);
@@ -28,10 +30,26 @@ lswf_window_t *lswf_window_create(const char *title, int width, int height)
     }
 
     win->id = SDL_GetWindowID(win->window);
+    if (!windows) main_window = win;
     win->next = windows;
     windows = win;
     lswf_window_make_current(win);
     return win;
+}
+
+lswf_window_t *lswf_window_get_main(void)
+{
+    return main_window && !main_window->closing ? main_window : NULL;
+}
+
+lswf_window_t *lswf_window_get_current(void)
+{
+    if (!windows) return NULL;
+    lv_display_t *display = lv_display_get_default();
+    for (lswf_window_t *win = windows; win; win = win->next) {
+        if (win->display == display && !win->closing) return win;
+    }
+    return NULL;
 }
 
 void lswf_window_make_current(lswf_window_t *window)
@@ -76,7 +94,7 @@ lswf_window_t *lswf_window_from_id(SDL_WindowID id)
 {
     lswf_window_t *win = windows;
     while (win && win->id != id) win = win->next;
-    return win;
+    return win && !win->closing ? win : NULL;
 }
 
 bool lswf_window_is_empty(void)

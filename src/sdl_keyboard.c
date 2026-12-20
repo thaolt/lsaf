@@ -31,6 +31,13 @@ static uint32_t map_key(const SDL_KeyboardEvent *event, bool text_focused)
         case SDLK_KP_ENTER:  return LV_KEY_ENTER;
         case SDLK_ESCAPE:   return LV_KEY_ESC;
         case SDLK_TAB:      return (event->mod & SDL_KMOD_SHIFT) ? LV_KEY_PREV : LV_KEY_NEXT;
+        default: break;
+    }
+
+    /* SDL sends printable characters, including keypad input, as UTF-8 text. */
+    if (text_focused || (event->mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI))) return 0;
+
+    switch (event->key) {
         case SDLK_KP_0:      return '0';
         case SDLK_KP_1:      return '1';
         case SDLK_KP_2:      return '2';
@@ -49,8 +56,11 @@ static uint32_t map_key(const SDL_KeyboardEvent *event, bool text_focused)
         case SDLK_KP_EQUALS: return '=';
         default: break;
     }
-    if (text_focused || (event->mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI))) return 0;
-    return event->key >= 0x21 && event->key < 0x7f ? (uint32_t)event->key : 0;
+    SDL_Keycode symbol = event->key;
+    if (event->scancode != SDL_SCANCODE_UNKNOWN) {
+        symbol = SDL_GetKeyFromScancode(event->scancode, event->mod, false);
+    }
+    return symbol >= 0x21 && symbol < 0x7f ? symbol : 0;
 }
 
 bool lswf_sdl_keyboard_create(lswf_window_t *win)
@@ -93,7 +103,7 @@ void lswf_sdl_keyboard_process_event(lswf_window_t *win, const SDL_Event *event)
             win->key_state = LV_INDEV_STATE_PRESSED;
             lv_indev_read(win->keyboard);
             win->key_state = LV_INDEV_STATE_RELEASED;
-            lv_indev_read(win->keyboard);
+            if (!win->closing) lv_indev_read(win->keyboard);
         }
     }
 }
