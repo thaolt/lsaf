@@ -89,7 +89,15 @@ make -f Makefile.macos -j8 run-calculator_sample
 ```
 
 Outputs go to `build/macos/`. The macOS clean target removes that directory.
-The Linux clean target removes all of `build/`, including macOS outputs.
+Desktop clean targets preserve the Android debug keystore.
+
+### Android and standalone projects
+
+Run `make -f Makefile.android -j8` for the login and calculator APKs.
+Android builds use the pinned SDL submodule and files in `platform/android/`.
+Shared GNU Make rules live in `mk/`. Each sample has an `app.mk` and
+`src/main.c`. Register sample directories in the root Makefile. Check
+`tools/lswf new` with a project outside this checkout after build system changes.
 
 ## Verify changes
 

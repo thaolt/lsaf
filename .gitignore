@@ -40,3 +40,5 @@
 # Operating system metadata
 .DS_Store
 Thumbs.db
+
+/samples/*/build/

@@ -1,6 +1,6 @@
 # LSWF · Little Simple Widget Framework
 
-LSWF is a small C framework for building desktop applications with LVGL widgets
+LSWF is a small C framework for building desktop and Android applications with LVGL widgets
 and SDL3 windows. You create widgets with the LVGL API. LSWF opens windows,
 routes mouse and keyboard input, runs LVGL timers, and presents each frame.
 
@@ -12,9 +12,9 @@ From the repository root, initialize the pinned dependencies once.
 git submodule update --init --recursive
 ```
 
-The Makefiles compile LVGL from `lvgl/src` and use `pkg-config` to find the
+Desktop builds compile LVGL from `lvgl/src` and use `pkg-config` to find the
 installed SDL3 development package for the target platform. The `SDL/`
-submodule provides source code for reference.
+submodule supplies SDL3 and its Java sources for Android builds.
 
 ### Linux
 
@@ -63,9 +63,7 @@ make -f Makefile.android -j8 run-calculator_sample
 
 Each run target installs and opens one app. APKs and the local debug
 signing key live in `build/android/`. Use `make -f Makefile.android clean`
-to retain the key. The Linux `make clean` removes the entire build directory,
-so set `KEYSTORE` to a persistent debug keystore if you need to preserve
-the signing identity across Linux clean builds.
+to retain the key. Desktop clean targets also leave Android builds alone.
 
 ### macOS
 
@@ -81,19 +79,59 @@ make -f Makefile.macos -j8 run-calculator_sample
 The macOS build writes to `build/macos/`. Use `gmake` if that is the name
 of GNU Make on your system.
 
+## Create an application
+
+After setting up the dependencies above, run these commands from the LSWF
+checkout to create a sibling directory and launch a small window.
+
+```sh
+./tools/lswf new ../hello
+cd ../hello
+make -j8 run
+```
+
+The generator copies [the basic template](templates/basic) and records this
+checkout's absolute path in an ignored `local.mk`. It refuses to overwrite an
+existing directory. Use a name starting with a letter and containing only
+letters, digits and underscores. Use paths without spaces for Make and the NDK.
+
+Edit `src/main.c` to build the UI. In `app.mk`, set the executable name
+(`APP_NAME`), Android label (`APP_TITLE`), package ID (`APP_ID`), version
+name (`APP_VERSION`) and C source list (`APP_SOURCES`). The template picks
+up all C files directly under `src/`. The desktop window title comes from
+`lswf_init()`.
+
+On another machine, initialize the framework submodules and set
+`LSWF_DIR := /path/to/lswf` in the app's `local.mk`, or place the checkout
+at `vendor/lswf` in the app. You can also pass `LSWF_DIR` on the command line.
+
+| Command in the app directory | Result |
+| --- | --- |
+| `make -j8` | Build in `build/linux/` or `build/macos/` on the host |
+| `make -j8 run` | Build and launch the native application |
+| `make -j8 windows` | Cross-compile into `build/windows/` with MinGW-w64 |
+| `make -j8 android` | Build a debug APK in `build/android/` |
+| `make -j8 android-run` | Build, install and launch the app via ADB |
+| `make -j8 PLATFORM=android clean` | Clean Android outputs and keep the signing key |
+
+Use a separate Make invocation for each platform. The shared entry point
+is [mk/lswf.mk](mk/lswf.mk). Android packaging uses [platform/android](platform/android).
+The root Makefiles keep the original sample target names and output paths.
+
 ## Explore the samples
 
-Each sample is a standalone C program. On Linux, use its target name with
+Each sample has its own Makefile and app.mk. Try `make -C samples/calculator -j8 run`
+to build and launch one independently. On Linux, use its target name with
 `make -j8` and run the matching executable in `build/`.
 
 | Target and source | What to try |
 | --- | --- |
-| [sample](samples/sample.c) | Change a button label from a click callback. |
-| [login_sample](samples/login_sample.c) | Move between fields with Tab and Shift-Tab, compose text, and enter a masked password. The form checks for nonempty fields locally. |
-| [multi_window_sample](samples/multi_window_sample.c) | Type in two independent windows, close either one, then quit from the main window. |
-| [calculator_sample](samples/calculator_sample.c) | Enter arithmetic expressions with the mouse, keyboard, or numeric keypad. |
-| [todo_sample](samples/todo_sample.c) | Add tasks with Enter or Add Task, click a task to toggle completion, and use the trash icon to delete it. Tasks last for the session. |
-| [widget_sample](samples/widget_sample.c) | Pause and resume a live chart and compare frame rate, LVGL draw time, and SDL presentation time. |
+| [sample](samples/button/src/main.c) | Change a button label from a click callback. |
+| [login_sample](samples/login/src/main.c) | Move between fields with Tab and Shift-Tab, compose text, and enter a masked password. The form checks for nonempty fields locally. |
+| [multi_window_sample](samples/multi_window/src/main.c) | Type in two independent windows, close either one, then quit from the main window. |
+| [calculator_sample](samples/calculator/src/main.c) | Enter arithmetic expressions with the mouse, keyboard, or numeric keypad. |
+| [todo_sample](samples/todo/src/main.c) | Add tasks with Enter or Add Task, click a task to toggle completion, and use the trash icon to delete it. Tasks last for the session. |
+| [widget_sample](samples/widget/src/main.c) | Pause and resume a live chart and compare frame rate, LVGL draw time, and SDL presentation time. |
 
 To build all six on Linux:
 
@@ -105,7 +143,7 @@ make -j8 sample widget_sample login_sample multi_window_sample calculator_sample
 
 The [public header](include/lswf.h) includes LVGL. After `lswf_init()` succeeds,
 the first window has an active screen ready for widgets. To try this example
-with the existing build, use it as the contents of `samples/sample.c` and
+with the existing build, use it as the contents of `samples/button/src/main.c` and
 rebuild the `sample` target.
 
 ```c
