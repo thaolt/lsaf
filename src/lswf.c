@@ -19,6 +19,8 @@ static SDL_WindowID event_window_id(const SDL_Event *event)
         case SDL_EVENT_KEY_DOWN:          return event->key.windowID;
         case SDL_EVENT_TEXT_INPUT:        return event->text.windowID;
         case SDL_EVENT_TEXT_EDITING:      return event->edit.windowID;
+        case SDL_EVENT_WINDOW_EXPOSED:
+        case SDL_EVENT_WINDOW_RESTORED:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
         case SDL_EVENT_WINDOW_FOCUS_LOST: return event->window.windowID;
         default:                          return 0;
@@ -37,6 +39,11 @@ static void dispatch(const SDL_Event *event)
 
     if (event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
         lswf_window_destroy(win);
+        return;
+    }
+    if (event->type == SDL_EVENT_WINDOW_EXPOSED || event->type == SDL_EVENT_WINDOW_RESTORED) {
+        /* The window surface can lose its contents while LVGL's widgets stay unchanged. */
+        lv_obj_invalidate(lv_display_get_screen_active(win->display));
         return;
     }
     lswf_context_t previous = lswf_enter_window(win);
