@@ -12,6 +12,9 @@ static lv_obj_t *preedit_caret;
 static SDL_Rect last_area;
 static bool area_valid;
 static SDL_Window *active_window;
+#ifdef __ANDROID__
+static bool waiting_for_keyboard_hide;
+#endif
 
 static void clear_preedit(void)
 {
@@ -102,6 +105,15 @@ static void update_input_area(SDL_Window *window)
         .w = 1,
         .h = LV_MAX(1, (int64_t)line_height * height / display_height),
     };
+#ifdef __ANDROID__
+    SDL_Renderer *renderer = SDL_GetRenderer(window);
+    float x, y, bottom;
+    if (!SDL_RenderCoordinatesToWindow(renderer, pos.x, pos.y, &x, &y) ||
+        !SDL_RenderCoordinatesToWindow(renderer, pos.x, pos.y + line_height, NULL, &bottom)) return;
+    area.x = clamp_coordinate(x, 0, width - 1);
+    area.y = clamp_coordinate(y, 0, height - 1);
+    area.h = LV_MAX(1, (int)(bottom - y));
+#endif
     area.h = LV_MIN(area.h, height - area.y);
     if (area_valid && SDL_RectsEqual(&last_area, &area)) return;
     if (SDL_SetTextInputArea(window, &area, 0)) {
@@ -185,6 +197,10 @@ static void stop_text_input(void)
 {
     clear_preedit();
     if (active_window && SDL_TextInputActive(active_window)) {
+#ifdef __ANDROID__
+        /* SDL posts the hide request to Android's UI thread asynchronously. */
+        waiting_for_keyboard_hide = SDL_ScreenKeyboardShown(active_window);
+#endif
         SDL_ClearComposition(active_window);
         SDL_StopTextInput(active_window);
     }
@@ -196,6 +212,11 @@ static void stop_text_input(void)
 
 static void start_text_input(SDL_Window *window)
 {
+#ifdef __ANDROID__
+    char offset[16];
+    SDL_snprintf(offset, sizeof(offset), "%u", LV_MIN(lv_textarea_get_cursor_pos(active_field), 256u));
+    SDL_SetHintWithPriority("LSWF_ANDROID_CURSOR", offset, SDL_HINT_OVERRIDE);
+#endif
     update_input_area(window);
     SDL_PropertiesID props = SDL_CreateProperties();
     if (!props) {
@@ -221,6 +242,10 @@ void lswf_sdl_ime_sync(SDL_Window *window, lv_obj_t *textarea)
     if (textarea != active_field || (textarea && (masked != password_mode || multiple_lines != multiline))) {
         stop_text_input();
         if (!textarea) return;
+#ifdef __ANDROID__
+        if (waiting_for_keyboard_hide && SDL_ScreenKeyboardShown(window)) return;
+        waiting_for_keyboard_hide = false;
+#endif
         active_field = textarea;
         active_window = window;
         password_mode = masked;
@@ -239,6 +264,18 @@ void lswf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea)
     if (!textarea || textarea != active_field) return;
 
     SDL_Window *window = active_window;
+#ifdef __ANDROID__
+    /* Android can dismiss the keyboard while the same LVGL field keeps focus. */
+    if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && !SDL_ScreenKeyboardShown(window)) {
+        lv_area_t bounds;
+        lv_obj_get_coords(textarea, &bounds);
+        if (event->button.x >= bounds.x1 && event->button.x <= bounds.x2 &&
+            event->button.y >= bounds.y1 && event->button.y <= bounds.y2) {
+            start_text_input(window);
+        }
+        return;
+    }
+#endif
     if (!window || !SDL_TextInputActive(window)) return;
     SDL_WindowID window_id = SDL_GetWindowID(window);
 

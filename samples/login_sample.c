@@ -20,9 +20,20 @@ static void focus_password(lv_event_t *event)
     lv_group_focus_obj(password);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
-    if (!lswf_init("LSWF - Login", 480, 360)) {
+    (void)argc;
+    (void)argv;
+
+#ifdef LOGIN_PORTRAIT
+    /* Leave room below the form for the on-screen keyboard. */
+    const int width = 360;
+    const int height = 640;
+#else
+    const int width = 480;
+    const int height = 360;
+#endif
+    if (!lswf_init("LSWF - Login", width, height)) {
         return 1;
     }
 
@@ -33,7 +44,7 @@ int main(void)
 
     lv_obj_t *label = lv_label_create(screen);
     lv_label_set_text(label, "Username");
-    lv_obj_align(label, LV_ALIGN_TOP_LEFT, 80, 66);
+    lv_obj_align(label, LV_ALIGN_TOP_LEFT, (width - 320) / 2, 66);
 
     username = lv_textarea_create(screen);
     lv_textarea_set_one_line(username, true);
@@ -43,7 +54,7 @@ int main(void)
 
     label = lv_label_create(screen);
     lv_label_set_text(label, "Password");
-    lv_obj_align(label, LV_ALIGN_TOP_LEFT, 80, 151);
+    lv_obj_align(label, LV_ALIGN_TOP_LEFT, (width - 320) / 2, 151);
 
     password = lv_textarea_create(screen);
     lv_textarea_set_one_line(password, true);

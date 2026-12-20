@@ -1,0 +1,55 @@
+SDK ?= $(or $(ANDROID_HOME),$(ANDROID_SDK_ROOT),$(HOME)/Android/Sdk)
+NDK ?= $(lastword $(sort $(wildcard $(SDK)/ndk/*)))
+TOOLS ?= $(SDK)/build-tools/36.0.0
+ANDROID_JAR := $(SDK)/platforms/android-36/android.jar
+OUT := build/android
+SAMPLES := login_sample calculator_sample
+JAVA_SRC := SDL/android-project/app/src/main/java/org/libsdl/app
+ADB := $(SDK)/platform-tools/adb
+
+.PHONY: all native $(SAMPLES)
+all: $(SAMPLES)
+
+native:
+	$(NDK)/ndk-build -j8 NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=android/Android.mk \
+	    NDK_APPLICATION_MK=android/Application.mk NDK_OUT=$(OUT)/obj NDK_LIBS_OUT=$(OUT)/libs
+
+$(OUT)/classes.dex: $(wildcard $(JAVA_SRC)/*.java) android/LswfActivity.java Makefile.android
+	mkdir -p $(OUT)/classes
+	javac --release 17 -classpath $(ANDROID_JAR) -d $(OUT)/classes $(JAVA_SRC)/*.java android/LswfActivity.java
+	jar cf $(OUT)/sdl.jar -C $(OUT)/classes .
+	$(TOOLS)/d8 --min-api 24 --lib $(ANDROID_JAR) --output $(OUT) $(OUT)/sdl.jar
+
+KEYSTORE ?= $(OUT)/debug.keystore
+$(KEYSTORE):
+	mkdir -p $(dir $@)
+	keytool -genkeypair -keystore $@ -storepass android -keypass android \
+	    -alias androiddebugkey -keyalg RSA -validity 10000 -dname "CN=LSWF Debug"
+
+login_sample: TITLE := Login
+calculator_sample: TITLE := Calculator
+$(SAMPLES): native $(OUT)/classes.dex $(KEYSTORE) android/AndroidManifest.xml
+	mkdir -p $(OUT)/$@
+	sed 's/SAMPLE/$@/g; s/TITLE/$(TITLE)/g' android/AndroidManifest.xml > $(OUT)/$@/AndroidManifest.xml
+	$(TOOLS)/aapt2 link -I $(ANDROID_JAR) --manifest $(OUT)/$@/AndroidManifest.xml -o $(OUT)/$@/base.apk
+	cp $(OUT)/classes.dex $(OUT)/$@/
+	for abi in arm64-v8a x86_64; do \
+	    mkdir -p $(OUT)/$@/lib/$$abi && \
+	    cp $(OUT)/libs/$$abi/libSDL3.so $(OUT)/$@/lib/$$abi/ && \
+	    cp $(OUT)/libs/$$abi/lib$@.so $(OUT)/$@/lib/$$abi/libmain.so || exit 1; \
+	done
+	cd $(OUT)/$@ && zip -q -0 base.apk classes.dex lib/*/*.so
+	$(TOOLS)/zipalign -f -P 16 4 $(OUT)/$@/base.apk $(OUT)/$@/aligned.apk
+	$(TOOLS)/apksigner sign --ks $(KEYSTORE) --ks-pass pass:android --out $(OUT)/$@.apk $(OUT)/$@/aligned.apk
+	$(TOOLS)/apksigner verify $(OUT)/$@.apk
+
+run-%: %
+	$(ADB) install --no-incremental -r $(OUT)/$*.apk
+	$(ADB) shell am start -W -n org.lswf.$*/org.libsdl.app.LswfActivity
+
+
+.PHONY: clean
+clean:
+	rm -rf build/android/obj build/android/libs build/android/classes
+	rm -rf build/android/login_sample build/android/calculator_sample
+	rm -f build/android/*.apk build/android/*.idsig build/android/classes.dex build/android/sdl.jar

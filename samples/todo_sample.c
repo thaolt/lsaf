@@ -87,8 +87,11 @@ static void add_task(lv_event_t *event)
     lv_group_focus_obj(input);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    (void)argc;
+    (void)argv;
+
     if (!lswf_init("LSWF - TODO List", 800, 600)) return 1;
     for (size_t i = 0; i < sizeof(task_pools) / sizeof(task_pools[0]); i++) {
         if (!lv_mem_add_pool(task_pools[i], sizeof(task_pools[i]))) {

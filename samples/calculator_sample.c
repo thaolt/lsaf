@@ -189,8 +189,11 @@ static void on_key(lv_event_t *event)
     else if (key > 0x20 && key < 0x7f && strchr("0123456789.+-*/%", (int)key)) press(text);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    (void)argc;
+    (void)argv;
+
     if (!lswf_init("LSWF - Calculator", 320, 440)) {
         return 1;
     }

@@ -91,7 +91,8 @@ void lswf_sdl_keyboard_sync(void)
 
 void lswf_sdl_keyboard_process_event(lswf_window_t *win, const SDL_Event *event)
 {
-    if (event->type == SDL_EVENT_TEXT_INPUT || event->type == SDL_EVENT_TEXT_EDITING) {
+    if (event->type == SDL_EVENT_TEXT_INPUT || event->type == SDL_EVENT_TEXT_EDITING ||
+        event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
         lswf_sdl_ime_process_event(event, focused_textarea(win));
     } else if (event->type == SDL_EVENT_KEY_DOWN) {
         if (lswf_sdl_ime_is_composing()) {

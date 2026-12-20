@@ -6,6 +6,10 @@ static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *data)
     lswf_window_t *win = lv_display_get_driver_data(display);
     int pitch = lv_display_get_horizontal_resolution(display) * sizeof(uint32_t);
     SDL_UpdateTexture(win->texture, NULL, data, pitch);
+#ifdef __ANDROID__
+    SDL_SetRenderDrawColor(win->renderer, 245, 245, 245, 255);
+    SDL_RenderClear(win->renderer);
+#endif
     SDL_RenderTexture(win->renderer, win->texture, NULL, NULL);
     SDL_RenderPresent(win->renderer);
     lv_display_flush_ready(display);
@@ -22,6 +26,12 @@ bool lswf_sdl_display_create(lswf_window_t *win, const char *title, int width, i
         return false;
     }
 
+#ifdef __ANDROID__
+    if (!SDL_SetRenderLogicalPresentation(win->renderer, width, height, SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
+        SDL_Log("Cannot scale the display: %s", SDL_GetError());
+        return false;
+    }
+#endif
     if (!SDL_SetRenderVSync(win->renderer, 0)) {
         SDL_Log("Unable to disable renderer VSync: %s", SDL_GetError());
     }

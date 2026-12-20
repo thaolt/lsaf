@@ -38,8 +38,11 @@ static void open_secondary(const char *title, const char *heading)
     lv_group_focus_obj(field);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    (void)argc;
+    (void)argv;
+
     if (!lswf_init("LSWF - Main", 480, 320)) {
         return 1;
     }

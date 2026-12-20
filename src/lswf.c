@@ -19,6 +19,7 @@ static SDL_WindowID event_window_id(const SDL_Event *event)
         case SDL_EVENT_KEY_DOWN:          return event->key.windowID;
         case SDL_EVENT_TEXT_INPUT:        return event->text.windowID;
         case SDL_EVENT_TEXT_EDITING:      return event->edit.windowID;
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         case SDL_EVENT_WINDOW_EXPOSED:
         case SDL_EVENT_WINDOW_RESTORED:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -27,7 +28,7 @@ static SDL_WindowID event_window_id(const SDL_Event *event)
     }
 }
 
-static void dispatch(const SDL_Event *event)
+static void dispatch(SDL_Event *event)
 {
     if (event->type == SDL_EVENT_QUIT) {
         running = false;
@@ -41,12 +42,16 @@ static void dispatch(const SDL_Event *event)
         lswf_window_destroy(win);
         return;
     }
-    if (event->type == SDL_EVENT_WINDOW_EXPOSED || event->type == SDL_EVENT_WINDOW_RESTORED) {
+    if (event->type == SDL_EVENT_WINDOW_EXPOSED || event->type == SDL_EVENT_WINDOW_RESTORED ||
+        event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
         /* The window surface can lose its contents while LVGL's widgets stay unchanged. */
         lv_obj_invalidate(lv_display_get_screen_active(win->display));
         return;
     }
     lswf_context_t previous = lswf_enter_window(win);
+#ifdef __ANDROID__
+    SDL_ConvertEventToRenderCoordinates(win->renderer, event);
+#endif
     lswf_sdl_mouse_process_event(win, event);
     lswf_sdl_keyboard_process_event(win, event);
     lswf_leave_window(win, previous);

@@ -3,6 +3,11 @@
 
 #include <lvgl/lvgl.h>
 
+#ifdef __ANDROID__
+/* SDLActivity loads the application's main function as SDL_main. */
+#include <SDL3/SDL_main.h>
+#endif
+
 typedef struct lswf_window lswf_window_t;
 
 bool lswf_init(const char *title, int width, int height);

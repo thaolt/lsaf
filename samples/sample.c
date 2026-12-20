@@ -6,8 +6,11 @@ static void clicked(lv_event_t *event)
     lv_label_set_text(label, "Clicked!");
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    (void)argc;
+    (void)argv;
+
     if (!lswf_init("LSWF", 480, 320)) {
         return 1;
     }

@@ -42,6 +42,31 @@ make -f Makefile.win32 -j8 run-calculator_sample
 The build places all six 64-bit executables in `build-win32/`. To run a
 sample on Windows, copy its `.exe` and the accompanying `SDL3.dll` together.
 
+### Android from Linux
+
+The login and calculator samples build as separate debug APKs for ARM64
+and x86-64 devices running Android 7.0 or later. Install a JDK (17 or newer),
+GNU Make, zip, Android SDK Platform 36, Build Tools 36.0.0, Platform Tools,
+and the Android NDK. This build compiles SDL3 and its Java activity from
+the pinned SDL submodule. Set `ANDROID_HOME` if the SDK is outside
+`~/Android/Sdk`. Set `NDK` to select a specific NDK installation.
+
+Enable USB or wireless debugging and authorize the computer on your device.
+Use `ANDROID_SERIAL` to select a device if ADB lists more than one.
+
+```sh
+make -f Makefile.android -j8
+adb devices
+make -f Makefile.android -j8 run-login_sample
+make -f Makefile.android -j8 run-calculator_sample
+```
+
+Each run target installs and opens one app. APKs and the local debug
+signing key live in `build/android/`. Use `make -f Makefile.android clean`
+to retain the key. The Linux `make clean` removes the entire build directory,
+so set `KEYSTORE` to a persistent debug keystore if you need to preserve
+the signing identity across Linux clean builds.
+
 ### macOS
 
 Install the Xcode Command Line Tools with `xcode-select --install` if needed.
@@ -86,8 +111,11 @@ rebuild the `sample` target.
 ```c
 #include "lswf.h"
 
-int main(void)
+int main(int argc, char **argv)
 {
+    (void)argc;
+    (void)argv;
+
     if (!lswf_init("Hello", 480, 320)) {
         return 1;
     }

@@ -80,8 +80,11 @@ static void toggle_animation(lv_event_t *event)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    (void)argc;
+    (void)argv;
+
     if (!lswf_init("LSWF - Live chart", 800, 480)) {
         return 1;
     }
