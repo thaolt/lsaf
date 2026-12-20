@@ -58,11 +58,11 @@ submodules, run `git submodule update --init --recursive`. Builds compile
 ### Linux
 
 Use a C compiler, GNU Make, pkg-config and SDL3 development headers.
-Plain `make` builds the button sample. To build all five and run one:
+Plain `make` builds the button sample. To build all six and run one:
 
 ```sh
 pkg-config --modversion sdl3
-make -j8 sample widget_sample login_sample multi_window_sample calculator_sample
+make -j8 sample widget_sample login_sample multi_window_sample calculator_sample todo_sample
 ./build/calculator_sample
 ```
 
@@ -94,11 +94,12 @@ The Linux clean target removes all of `build/`, including macOS outputs.
 ## Verify changes
 
 Build affected samples. For shared driver or public API changes, build all
-five. Use the closest sample to exercise the changed behavior.
+six. Use the closest sample to exercise the changed behavior.
 
 | Sample | What to check |
 | --- | --- |
 | `sample` | Clicking the button changes its label to “Clicked!” |
+| `todo_sample` | Add tasks by button and Enter, toggle completion, delete a row and scroll the list |
 | `widget_sample` | Chart updates, pauses and resumes. Record the SDL renderer when comparing timing. |
 | `login_sample` | Tab and Shift-Tab, keypad entry, masked password, Enter and IME commit or cancellation |
 | `multi_window_sample` | Independent focus and typing, hover in an inactive window, closing windows in different orders |
@@ -124,7 +125,7 @@ and after changing compiler flags because Make reuses existing objects.
 make clean
 make -j8 CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -O1 -g" \
     LDFLAGS="-fsanitize=address,undefined" \
-    sample widget_sample login_sample multi_window_sample calculator_sample
+    sample widget_sample login_sample multi_window_sample calculator_sample todo_sample
 ASAN_OPTIONS=detect_leaks=0 SDL_VIDEO_DRIVER=offscreen timeout 4 ./build/login_sample
 make clean
 ```

@@ -19,6 +19,8 @@ multi_window_sample: build/multi_window_sample
 
 calculator_sample: build/calculator_sample
 
+todo_sample: build/todo_sample
+
 build/sample: build/samples/sample.o $(OBJECTS)
 	$(CC) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
@@ -34,12 +36,15 @@ build/multi_window_sample: build/samples/multi_window_sample.o $(OBJECTS)
 build/calculator_sample: build/samples/calculator_sample.o $(OBJECTS)
 	$(CC) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
+build/todo_sample: build/samples/todo_sample.o $(OBJECTS)
+	$(CC) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
 build/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
--include $(OBJECTS:.o=.d) build/samples/sample.d build/samples/widget_sample.d build/samples/login_sample.d build/samples/multi_window_sample.d build/samples/calculator_sample.d
+-include $(OBJECTS:.o=.d) build/samples/sample.d build/samples/widget_sample.d build/samples/login_sample.d build/samples/multi_window_sample.d build/samples/calculator_sample.d build/samples/todo_sample.d
 
-.PHONY: sample widget_sample login_sample multi_window_sample calculator_sample clean
+.PHONY: sample widget_sample login_sample multi_window_sample calculator_sample todo_sample clean
 clean:
 	rm -rf build

@@ -20,7 +20,7 @@ SDL_CFLAGS := $(shell $(PKG_CONFIG) --cflags sdl3)
 SDL_LIBS := $(shell $(PKG_CONFIG) --libs sdl3)
 endif
 
-SAMPLES := sample widget_sample login_sample multi_window_sample calculator_sample
+SAMPLES := sample widget_sample login_sample multi_window_sample calculator_sample todo_sample
 SOURCES := src/lswf.c src/lswf_window.c src/sdl_display.c src/sdl_mouse.c \
            src/sdl_keyboard.c src/sdl_ime.c $(shell find lvgl/src -name '*.c')
 OBJECTS := $(SOURCES:%.c=$(BUILD)/%.o)
