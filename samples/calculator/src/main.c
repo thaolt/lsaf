@@ -1,4 +1,4 @@
-#include "lswf.h"
+#include "lsaf.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -194,7 +194,7 @@ int main(int argc, char **argv)
     (void)argc;
     (void)argv;
 
-    if (!lswf_init("LSWF - Calculator", 320, 440)) {
+    if (!lsaf_init("LSAF - Calculator", 320, 440)) {
         return 1;
     }
 
@@ -222,7 +222,7 @@ int main(int argc, char **argv)
     lv_obj_add_event_cb(matrix, on_key, LV_EVENT_KEY, NULL);
     lv_group_focus_obj(matrix);
 
-    lswf_run();
-    lswf_deinit();
+    lsaf_run();
+    lsaf_deinit();
     return 0;
 }

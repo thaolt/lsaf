@@ -1,11 +1,11 @@
-LSWF_ROOT := $(abspath $(call my-dir)/../..)
+LSAF_ROOT := $(abspath $(call my-dir)/../..)
 include $(abspath $(call my-dir)/../..)/SDL/Android.mk
 
-LOCAL_PATH := $(LSWF_ROOT)
+LOCAL_PATH := $(LSAF_ROOT)
 include $(CLEAR_VARS)
-LOCAL_MODULE := lswf
-LOCAL_SRC_FILES := src/lswf.c src/lswf_window.c src/sdl_display.c src/sdl_mouse.c \
-                   src/sdl_keyboard.c src/sdl_ime.c $(patsubst $(LSWF_ROOT)/%,%,$(shell find $(LSWF_ROOT)/lvgl/src -name '*.c'))
+LOCAL_MODULE := lsaf
+LOCAL_SRC_FILES := src/lsaf.c src/lsaf_window.c src/sdl_display.c src/sdl_mouse.c \
+                   src/sdl_keyboard.c src/sdl_ime.c $(patsubst $(LSAF_ROOT)/%,%,$(shell find $(LSAF_ROOT)/lvgl/src -name '*.c'))
 LOCAL_EXPORT_C_INCLUDES := $(LOCAL_PATH)/include $(LOCAL_PATH)/lvgl/include
 LOCAL_C_INCLUDES := $(LOCAL_EXPORT_C_INCLUDES)
 LOCAL_EXPORT_CFLAGS := -DLV_CONF_SKIP -DLV_FONT_MONTSERRAT_32=1
@@ -19,8 +19,8 @@ include $(CLEAR_VARS)
 LOCAL_MODULE := $(1)
 LOCAL_CFLAGS := $($(1)_ANDROID_CFLAGS)
 LOCAL_SRC_FILES := $($(1)_SOURCES)
-LOCAL_STATIC_LIBRARIES := lswf
+LOCAL_STATIC_LIBRARIES := lsaf
 LOCAL_SHARED_LIBRARIES := SDL3
 include $(BUILD_SHARED_LIBRARY)
 endef
-$(foreach app,$(LSWF_APPS),$(eval $(call app_module,$(app))))
+$(foreach app,$(LSAF_APPS),$(eval $(call app_module,$(app))))

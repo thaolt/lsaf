@@ -1,0 +1,42 @@
+#ifndef LSAF_H
+#define LSAF_H
+
+#include <lvgl/lvgl.h>
+
+#ifdef __ANDROID__
+/* SDLActivity loads the application's main function as SDL_main. */
+#include <SDL3/SDL_main.h>
+#endif
+
+typedef struct lsaf_window lsaf_window_t;
+
+bool lsaf_init(const char *title, int width, int height);
+void lsaf_run(void);
+void lsaf_deinit(void);
+
+/* Stops lsaf_run(). Safe to call from LVGL callbacks. */
+void lsaf_quit(void);
+
+/* When true (default), lsaf_run() returns once the last window is closed. */
+void lsaf_set_quit_on_last_window(bool enable);
+
+/* Creates a window and makes it current: its display becomes the LVGL default display. */
+lsaf_window_t *lsaf_window_create(const char *title, int width, int height);
+
+/* First window opened from an empty list, or NULL once it starts closing. */
+lsaf_window_t *lsaf_window_get_main(void);
+
+/* Window owning the LVGL default display, or NULL if none is active. */
+lsaf_window_t *lsaf_window_get_current(void);
+
+/* Makes the window's display and input group the defaults for new objects. */
+void lsaf_window_make_current(lsaf_window_t *window);
+
+lv_display_t *lsaf_window_get_display(lsaf_window_t *window);
+
+void lsaf_window_set_title(lsaf_window_t *window, const char *title);
+
+/* Closes the window after the current event pass. The pointer is invalid after that. */
+void lsaf_window_destroy(lsaf_window_t *window);
+
+#endif

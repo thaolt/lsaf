@@ -1,4 +1,4 @@
-#include "lswf.h"
+#include "lsaf.h"
 #include "sdl_driver.h"
 #include <SDL3/SDL.h>
 
@@ -35,11 +35,11 @@ static void dispatch(SDL_Event *event)
         return;
     }
 
-    lswf_window_t *win = lswf_window_from_id(event_window_id(event));
+    lsaf_window_t *win = lsaf_window_from_id(event_window_id(event));
     if (!win) return;
 
     if (event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
-        lswf_window_destroy(win);
+        lsaf_window_destroy(win);
         return;
     }
     if (event->type == SDL_EVENT_WINDOW_EXPOSED || event->type == SDL_EVENT_WINDOW_RESTORED ||
@@ -48,16 +48,16 @@ static void dispatch(SDL_Event *event)
         lv_obj_invalidate(lv_display_get_screen_active(win->display));
         return;
     }
-    lswf_context_t previous = lswf_enter_window(win);
+    lsaf_context_t previous = lsaf_enter_window(win);
 #ifdef __ANDROID__
     SDL_ConvertEventToRenderCoordinates(win->renderer, event);
 #endif
-    lswf_sdl_mouse_process_event(win, event);
-    lswf_sdl_keyboard_process_event(win, event);
-    lswf_leave_window(win, previous);
+    lsaf_sdl_mouse_process_event(win, event);
+    lsaf_sdl_keyboard_process_event(win, event);
+    lsaf_leave_window(win, previous);
 }
 
-bool lswf_init(const char *title, int width, int height)
+bool lsaf_init(const char *title, int width, int height)
 {
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
     /* Let the window list decide when closing a window should quit the app. */
@@ -70,27 +70,27 @@ bool lswf_init(const char *title, int width, int height)
     lv_init();
     lv_tick_set_cb(tick);
 
-    if (!lswf_window_create(title, width, height)) {
-        lswf_deinit();
+    if (!lsaf_window_create(title, width, height)) {
+        lsaf_deinit();
         return false;
     }
     return true;
 }
 
-void lswf_run(void)
+void lsaf_run(void)
 {
     SDL_Event event;
     running = true;
-    lswf_sdl_keyboard_sync();
+    lsaf_sdl_keyboard_sync();
     while (running) {
         while (SDL_PollEvent(&event)) {
             dispatch(&event);
-            lswf_sdl_keyboard_sync();
+            lsaf_sdl_keyboard_sync();
         }
         uint32_t delay = lv_timer_handler();
-        lswf_window_reap();
-        lswf_sdl_keyboard_sync();
-        if (lswf_window_is_empty()) {
+        lsaf_window_reap();
+        lsaf_sdl_keyboard_sync();
+        if (lsaf_window_is_empty()) {
             if (quit_on_last_window) {
                 running = false;
             } else if (SDL_WaitEventTimeout(&event, 100)) {
@@ -103,19 +103,19 @@ void lswf_run(void)
     }
 }
 
-void lswf_deinit(void)
+void lsaf_deinit(void)
 {
-    lswf_window_destroy_all();
+    lsaf_window_destroy_all();
     lv_deinit();
     SDL_Quit();
 }
 
-void lswf_quit(void)
+void lsaf_quit(void)
 {
     running = false;
 }
 
-void lswf_set_quit_on_last_window(bool enable)
+void lsaf_set_quit_on_last_window(bool enable)
 {
     quit_on_last_window = enable;
 }

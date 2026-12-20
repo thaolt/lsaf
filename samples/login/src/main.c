@@ -1,4 +1,4 @@
-#include "lswf.h"
+#include "lsaf.h"
 
 static lv_obj_t *username;
 static lv_obj_t *password;
@@ -33,7 +33,7 @@ int main(int argc, char **argv)
     const int width = 480;
     const int height = 360;
 #endif
-    if (!lswf_init("LSWF - Login", width, height)) {
+    if (!lsaf_init("LSAF - Login", width, height)) {
         return 1;
     }
 
@@ -79,7 +79,7 @@ int main(int argc, char **argv)
     lv_obj_add_event_cb(button, submit, LV_EVENT_CLICKED, NULL);
     lv_group_focus_obj(username);
 
-    lswf_run();
-    lswf_deinit();
+    lsaf_run();
+    lsaf_deinit();
     return 0;
 }

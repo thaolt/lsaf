@@ -3,8 +3,8 @@ NDK ?= $(lastword $(sort $(wildcard $(SDK)/ndk/*)))
 TOOLS ?= $(SDK)/build-tools/36.0.0
 ANDROID_JAR := $(SDK)/platforms/android-36/android.jar
 OUT := build/android
-ANDROID_DIR := $(LSWF_ROOT)/platform/android
-JAVA_SRC := $(LSWF_ROOT)/SDL/android-project/app/src/main/java/org/libsdl/app
+ANDROID_DIR := $(LSAF_ROOT)/platform/android
+JAVA_SRC := $(LSAF_ROOT)/SDL/android-project/app/src/main/java/org/libsdl/app
 ADB := $(SDK)/platform-tools/adb
 
 .PHONY: native
@@ -15,11 +15,11 @@ endef
 native:
 	$(NDK)/ndk-build -j8 NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=$(ANDROID_DIR)/Android.mk \
 	    NDK_APPLICATION_MK=$(ANDROID_DIR)/Application.mk NDK_OUT=$(OUT)/ndk NDK_LIBS_OUT=$(OUT)/libs \
-	    LSWF_APPS="$(APPS)" $(foreach app,$(APPS),$(call module_options,$(app)))
+	    LSAF_APPS="$(APPS)" $(foreach app,$(APPS),$(call module_options,$(app)))
 
-$(OUT)/classes.dex: $(wildcard $(JAVA_SRC)/*.java) $(ANDROID_DIR)/LswfActivity.java $(LSWF_ROOT)/mk/android.mk
+$(OUT)/classes.dex: $(wildcard $(JAVA_SRC)/*.java) $(ANDROID_DIR)/LsafActivity.java $(LSAF_ROOT)/mk/android.mk
 	mkdir -p $(OUT)/classes
-	javac --release 17 -classpath $(ANDROID_JAR) -d $(OUT)/classes $(JAVA_SRC)/*.java $(ANDROID_DIR)/LswfActivity.java
+	javac --release 17 -classpath $(ANDROID_JAR) -d $(OUT)/classes $(JAVA_SRC)/*.java $(ANDROID_DIR)/LsafActivity.java
 	jar cf $(OUT)/sdl.jar -C $(OUT)/classes .
 	$(TOOLS)/d8 --min-api 24 --lib $(ANDROID_JAR) --output $(OUT) $(OUT)/sdl.jar
 
@@ -27,7 +27,7 @@ KEYSTORE ?= $(OUT)/debug.keystore
 $(KEYSTORE):
 	mkdir -p $(dir $@)
 	keytool -genkeypair -keystore $@ -storepass android -keypass android \
-	    -alias androiddebugkey -keyalg RSA -validity 10000 -dname "CN=LSWF Debug"
+	    -alias androiddebugkey -keyalg RSA -validity 10000 -dname "CN=LSAF Debug"
 
 $(APPS): native $(OUT)/classes.dex $(KEYSTORE) $(ANDROID_DIR)/AndroidManifest.xml.in
 	mkdir -p $(OUT)/$@
@@ -46,7 +46,7 @@ $(APPS): native $(OUT)/classes.dex $(KEYSTORE) $(ANDROID_DIR)/AndroidManifest.xm
 
 run-%: %
 	$(ADB) install --no-incremental -r $(OUT)/$*.apk
-	$(ADB) shell am start -W -n $($*_ID)/org.libsdl.app.LswfActivity
+	$(ADB) shell am start -W -n $($*_ID)/org.libsdl.app.LsafActivity
 
 
 .PHONY: clean

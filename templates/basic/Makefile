@@ -1,4 +1,4 @@
 -include local.mk
-LSWF_DIR ?= vendor/lswf
+LSAF_DIR ?= vendor/lsaf
 include app.mk
-include $(LSWF_DIR)/mk/lswf.mk
+include $(LSAF_DIR)/mk/lsaf.mk

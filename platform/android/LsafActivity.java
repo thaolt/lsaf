@@ -8,7 +8,7 @@ import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputConnectionWrapper;
 import android.widget.RelativeLayout;
 
-public class LswfActivity extends SDLActivity {
+public class LsafActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -27,7 +27,7 @@ public class LswfActivity extends SDLActivity {
         public InputConnection onCreateInputConnection(EditorInfo info) {
             SDLInputConnection connection = (SDLInputConnection) super.onCreateInputConnection(info);
             // Give the IME a deletable prefix without copying field contents into the editor.
-            String offset = nativeGetHint("LSWF_ANDROID_CURSOR");
+            String offset = nativeGetHint("LSAF_ANDROID_CURSOR");
             int count = offset == null ? 0 : Integer.parseInt(offset);
             StringBuilder prefix = new StringBuilder(count);
             for (int i = 0; i < count; i++) prefix.append(' ');

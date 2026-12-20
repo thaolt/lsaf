@@ -1,10 +1,10 @@
-#ifndef LSWF_SDL_DRIVER_H
-#define LSWF_SDL_DRIVER_H
+#ifndef LSAF_SDL_DRIVER_H
+#define LSAF_SDL_DRIVER_H
 
-#include "lswf.h"
+#include "lsaf.h"
 #include <SDL3/SDL.h>
 
-struct lswf_window {
+struct lsaf_window {
     SDL_Window *window;
     SDL_WindowID id;
     SDL_Renderer *renderer;
@@ -19,30 +19,30 @@ struct lswf_window {
     uint32_t key;
     lv_indev_state_t key_state;
     bool closing;
-    lswf_window_t *next;
+    lsaf_window_t *next;
 };
 
-bool lswf_sdl_display_create(lswf_window_t *win, const char *title, int width, int height);
-bool lswf_sdl_mouse_create(lswf_window_t *win);
+bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, int height);
+bool lsaf_sdl_mouse_create(lsaf_window_t *win);
 typedef struct {
     lv_display_t *display;
     lv_group_t *group;
-} lswf_context_t;
+} lsaf_context_t;
 
-lswf_context_t lswf_enter_window(lswf_window_t *win);
-void lswf_leave_window(lswf_window_t *win, lswf_context_t previous);
-void lswf_sdl_mouse_process_event(lswf_window_t *win, const SDL_Event *event);
-bool lswf_sdl_keyboard_create(lswf_window_t *win);
-void lswf_sdl_keyboard_process_event(lswf_window_t *win, const SDL_Event *event);
-void lswf_sdl_keyboard_sync(void);
-void lswf_sdl_ime_sync(SDL_Window *window, lv_obj_t *textarea);
-void lswf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea);
-bool lswf_sdl_ime_is_composing(void);
-void lswf_sdl_ime_cancel(void);
-void lswf_sdl_ime_window_closed(SDL_Window *window);
-lswf_window_t *lswf_window_from_id(SDL_WindowID id);
-bool lswf_window_is_empty(void);
-void lswf_window_reap(void);
-void lswf_window_destroy_all(void);
+lsaf_context_t lsaf_enter_window(lsaf_window_t *win);
+void lsaf_leave_window(lsaf_window_t *win, lsaf_context_t previous);
+void lsaf_sdl_mouse_process_event(lsaf_window_t *win, const SDL_Event *event);
+bool lsaf_sdl_keyboard_create(lsaf_window_t *win);
+void lsaf_sdl_keyboard_process_event(lsaf_window_t *win, const SDL_Event *event);
+void lsaf_sdl_keyboard_sync(void);
+void lsaf_sdl_ime_sync(SDL_Window *window, lv_obj_t *textarea);
+void lsaf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea);
+bool lsaf_sdl_ime_is_composing(void);
+void lsaf_sdl_ime_cancel(void);
+void lsaf_sdl_ime_window_closed(SDL_Window *window);
+lsaf_window_t *lsaf_window_from_id(SDL_WindowID id);
+bool lsaf_window_is_empty(void);
+void lsaf_window_reap(void);
+void lsaf_window_destroy_all(void);
 
 #endif

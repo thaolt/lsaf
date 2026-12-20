@@ -1,5 +1,5 @@
 # Entry point for an application or the repository's sample collection.
-LSWF_ROOT := $(abspath $(LSWF_DIR))
+LSAF_ROOT := $(abspath $(LSAF_DIR))
 CFLAGS ?= -O2
 PLATFORM ?= $(if $(filter Darwin,$(shell uname -s)),macos,linux)
 ifneq ($(filter windows,$(MAKECMDGOALS)),)
@@ -56,7 +56,7 @@ run: run-$(firstword $(APPS))
 windows android: all
 android-run: run
 
-include $(LSWF_ROOT)/mk/$(PLATFORM).mk
+include $(LSAF_ROOT)/mk/$(PLATFORM).mk
 ifneq ($(PLATFORM),android)
-include $(LSWF_ROOT)/mk/common.mk
+include $(LSAF_ROOT)/mk/common.mk
 endif

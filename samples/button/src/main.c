@@ -1,4 +1,4 @@
-#include "lswf.h"
+#include "lsaf.h"
 
 static void clicked(lv_event_t *event)
 {
@@ -11,7 +11,7 @@ int main(int argc, char **argv)
     (void)argc;
     (void)argv;
 
-    if (!lswf_init("LSWF", 480, 320)) {
+    if (!lsaf_init("LSAF", 480, 320)) {
         return 1;
     }
 
@@ -24,7 +24,7 @@ int main(int argc, char **argv)
     lv_obj_center(label);
     lv_obj_add_event_cb(button, clicked, LV_EVENT_CLICKED, label);
 
-    lswf_run();
-    lswf_deinit();
+    lsaf_run();
+    lsaf_deinit();
     return 0;
 }

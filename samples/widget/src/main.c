@@ -1,4 +1,4 @@
-#include "lswf.h"
+#include "lsaf.h"
 #include <SDL3/SDL_timer.h>
 #include <math.h>
 
@@ -85,7 +85,7 @@ int main(int argc, char **argv)
     (void)argc;
     (void)argv;
 
-    if (!lswf_init("LSWF - Live chart", 800, 480)) {
+    if (!lsaf_init("LSAF - Live chart", 800, 480)) {
         return 1;
     }
 
@@ -136,7 +136,7 @@ int main(int argc, char **argv)
     animation = lv_timer_create(animate, 0, NULL);
     lv_timer_create(update_stats, 1000, NULL);
 
-    lswf_run();
-    lswf_deinit();
+    lsaf_run();
+    lsaf_deinit();
     return 0;
 }

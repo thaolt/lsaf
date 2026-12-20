@@ -215,7 +215,7 @@ static void start_text_input(SDL_Window *window)
 #ifdef __ANDROID__
     char offset[16];
     SDL_snprintf(offset, sizeof(offset), "%u", LV_MIN(lv_textarea_get_cursor_pos(active_field), 256u));
-    SDL_SetHintWithPriority("LSWF_ANDROID_CURSOR", offset, SDL_HINT_OVERRIDE);
+    SDL_SetHintWithPriority("LSAF_ANDROID_CURSOR", offset, SDL_HINT_OVERRIDE);
 #endif
     update_input_area(window);
     SDL_PropertiesID props = SDL_CreateProperties();
@@ -233,7 +233,7 @@ static void start_text_input(SDL_Window *window)
     SDL_DestroyProperties(props);
 }
 
-void lswf_sdl_ime_sync(SDL_Window *window, lv_obj_t *textarea)
+void lsaf_sdl_ime_sync(SDL_Window *window, lv_obj_t *textarea)
 {
     if (!window) textarea = NULL;
 
@@ -253,13 +253,13 @@ void lswf_sdl_ime_sync(SDL_Window *window, lv_obj_t *textarea)
         start_text_input(window);
     } else if (active_field) {
         if (composing && lv_textarea_get_cursor_pos(active_field) != composition_anchor) {
-            lswf_sdl_ime_cancel();
+            lsaf_sdl_ime_cancel();
         }
         update_input_area(active_window);
     }
 }
 
-void lswf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea)
+void lsaf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea)
 {
     if (!textarea || textarea != active_field) return;
 
@@ -288,18 +288,18 @@ void lswf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea)
     }
 }
 
-bool lswf_sdl_ime_is_composing(void)
+bool lsaf_sdl_ime_is_composing(void)
 {
     return composing;
 }
 
-void lswf_sdl_ime_cancel(void)
+void lsaf_sdl_ime_cancel(void)
 {
     if (active_window && SDL_TextInputActive(active_window)) SDL_ClearComposition(active_window);
     clear_preedit();
 }
 
-void lswf_sdl_ime_window_closed(SDL_Window *window)
+void lsaf_sdl_ime_window_closed(SDL_Window *window)
 {
     if (window && window == active_window) stop_text_input();
 }

@@ -3,7 +3,7 @@
 static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *data)
 {
     (void)area;
-    lswf_window_t *win = lv_display_get_driver_data(display);
+    lsaf_window_t *win = lv_display_get_driver_data(display);
     int pitch = lv_display_get_horizontal_resolution(display) * sizeof(uint32_t);
     SDL_UpdateTexture(win->texture, NULL, data, pitch);
 #ifdef __ANDROID__
@@ -16,7 +16,7 @@ static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *data)
     lv_display_flush_ready(display);
 }
 
-bool lswf_sdl_display_create(lswf_window_t *win, const char *title, int width, int height)
+bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, int height)
 {
     if (width <= 0 || height <= 0 || (uint64_t)width * height * sizeof(uint32_t) > UINT32_MAX) {
         return false;

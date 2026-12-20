@@ -1,4 +1,4 @@
-#include "lswf.h"
+#include "lsaf.h"
 #include <string.h>
 
 static lv_obj_t *input;
@@ -92,10 +92,10 @@ int main(int argc, char **argv)
     (void)argc;
     (void)argv;
 
-    if (!lswf_init("LSWF - TODO List", 800, 600)) return 1;
+    if (!lsaf_init("LSAF - TODO List", 800, 600)) return 1;
     for (size_t i = 0; i < sizeof(task_pools) / sizeof(task_pools[0]); i++) {
         if (!lv_mem_add_pool(task_pools[i], sizeof(task_pools[i]))) {
-            lswf_deinit();
+            lsaf_deinit();
             return 1;
         }
     }
@@ -147,7 +147,7 @@ int main(int argc, char **argv)
     create_task("Call mom", true);
     lv_group_focus_obj(input);
 
-    lswf_run();
-    lswf_deinit();
+    lsaf_run();
+    lsaf_deinit();
     return 0;
 }

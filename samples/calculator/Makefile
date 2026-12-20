@@ -1,3 +1,3 @@
-LSWF_DIR ?= ../..
+LSAF_DIR ?= ../..
 include app.mk
-include $(LSWF_DIR)/mk/lswf.mk
+include $(LSAF_DIR)/mk/lsaf.mk

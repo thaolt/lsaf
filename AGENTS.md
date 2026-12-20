@@ -1,6 +1,6 @@
-# LSWF — Little Simple Widget Framework
+# LSAF — Little Simple Application Framework
 
-LSWF is a C adapter between LVGL widgets and SDL3 desktop windows. LVGL draws
+LSAF is a C adapter between LVGL widgets and SDL3 desktop windows. LVGL draws
 into a CPU framebuffer. SDL3 presents it through a renderer that may use the GPU.
 
 ## Working agreements
@@ -8,7 +8,7 @@ into a CPU framebuffer. SDL3 presents it through a renderer that may use the GPU
 - Keep changes scoped to the request. For a review, report findings with file
   and line references and leave the working tree alone. Commit only on request.
 - Check `git status --short` before editing. Preserve unrelated and untracked work.
-- Treat `lvgl/` and `SDL/` as vendor submodules. Keep fixes in LSWF and preserve
+- Treat `lvgl/` and `SDL/` as vendor submodules. Keep fixes in LSAF and preserve
   both pinned revisions unless the user requests a dependency update.
 - Use GNU Make with 8 parallel jobs. Keep generated files under the build
   directories. Keep sample-specific behavior in `samples/`.
@@ -19,10 +19,10 @@ into a CPU framebuffer. SDL3 presents it through a renderer that may use the GPU
 
 | File | Responsibility |
 | --- | --- |
-| `include/lswf.h` | Public API, opaque window handles and lifetime rules |
+| `include/lsaf.h` | Public API, opaque window handles and lifetime rules |
 | `src/sdl_driver.h` | Private window state and driver interfaces |
-| `src/lswf.c` | Initialization, SDL event dispatch, LVGL timers and shutdown |
-| `src/lswf_window.c` | Window ownership, current context and deferred destruction |
+| `src/lsaf.c` | Initialization, SDL event dispatch, LVGL timers and shutdown |
+| `src/lsaf_window.c` | Window ownership, current context and deferred destruction |
 | `src/sdl_display.c` | Framebuffer, texture upload and presentation |
 | `src/sdl_mouse.c`, `src/sdl_keyboard.c` | Pointer input, keyboard navigation and focus |
 | `src/sdl_ime.c` | Composition preview, caret geometry and native text input |
@@ -40,7 +40,7 @@ consistent between the framework, LVGL and sample objects.
 - Window destruction is deferred. Stop delivering input when closing starts.
   Restore both defaults to a surviving window and invalidate closed handles.
   The main window and current window can differ.
-- LSWF controls exit on last close. With that option disabled, the loop must
+- LSAF controls exit on last close. With that option disabled, the loop must
   keep running until an explicit quit. Keep explicit SDL quit events working.
 - Text fields receive committed UTF-8 through `SDL_EVENT_TEXT_INPUT`. Keep
   `SDL_EVENT_TEXT_EDITING` previews separate, mask passwords and report the
@@ -97,7 +97,7 @@ Run `make -f Makefile.android -j8` for the login and calculator APKs.
 Android builds use the pinned SDL submodule and files in `platform/android/`.
 Shared GNU Make rules live in `mk/`. Each sample has an `app.mk` and
 `src/main.c`. Register sample directories in the root Makefile. Check
-`tools/lswf new` with a project outside this checkout after build system changes.
+`tools/lsaf new` with a project outside this checkout after build system changes.
 
 ## Verify changes
 

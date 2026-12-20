@@ -3,7 +3,7 @@
 
 static void read_mouse(lv_indev_t *indev, lv_indev_data_t *data)
 {
-    lswf_window_t *win = lv_indev_get_user_data(indev);
+    lsaf_window_t *win = lv_indev_get_user_data(indev);
     data->point = win->mouse_position;
     data->state = win->mouse_state;
 }
@@ -11,14 +11,14 @@ static void read_mouse(lv_indev_t *indev, lv_indev_data_t *data)
 static void poll_mouse(lv_timer_t *timer)
 {
     lv_indev_t *mouse = lv_timer_get_user_data(timer);
-    lswf_window_t *win = lv_indev_get_user_data(mouse);
+    lsaf_window_t *win = lv_indev_get_user_data(mouse);
     if (win->closing) return;
-    lswf_context_t previous = lswf_enter_window(win);
+    lsaf_context_t previous = lsaf_enter_window(win);
     lv_indev_read(mouse);
-    lswf_leave_window(win, previous);
+    lsaf_leave_window(win, previous);
 }
 
-bool lswf_sdl_mouse_create(lswf_window_t *win)
+bool lsaf_sdl_mouse_create(lsaf_window_t *win)
 {
     win->mouse = lv_indev_create();
     if (!win->mouse) return false;
@@ -32,7 +32,7 @@ bool lswf_sdl_mouse_create(lswf_window_t *win)
     return true;
 }
 
-void lswf_sdl_mouse_process_event(lswf_window_t *win, const SDL_Event *event)
+void lsaf_sdl_mouse_process_event(lsaf_window_t *win, const SDL_Event *event)
 {
     switch (event->type) {
         case SDL_EVENT_MOUSE_MOTION:

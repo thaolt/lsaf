@@ -1,12 +1,12 @@
 #include "sdl_driver.h"
 
-static lswf_window_t *windows;
-static lswf_window_t *main_window;
+static lsaf_window_t *windows;
+static lsaf_window_t *main_window;
 
-static void free_window(lswf_window_t *win)
+static void free_window(lsaf_window_t *win)
 {
     if (win == main_window) main_window = NULL;
-    lswf_sdl_ime_window_closed(win->window);
+    lsaf_sdl_ime_window_closed(win->window);
     lv_indev_delete(win->keyboard);
     lv_indev_delete(win->mouse);
     lv_group_delete(win->group);
@@ -18,13 +18,13 @@ static void free_window(lswf_window_t *win)
     SDL_free(win);
 }
 
-lswf_window_t *lswf_window_create(const char *title, int width, int height)
+lsaf_window_t *lsaf_window_create(const char *title, int width, int height)
 {
-    lswf_window_t *win = SDL_calloc(1, sizeof(*win));
+    lsaf_window_t *win = SDL_calloc(1, sizeof(*win));
     if (!win) return NULL;
 
-    if (!lswf_sdl_display_create(win, title, width, height) || !lswf_sdl_mouse_create(win) ||
-        !lswf_sdl_keyboard_create(win)) {
+    if (!lsaf_sdl_display_create(win, title, width, height) || !lsaf_sdl_mouse_create(win) ||
+        !lsaf_sdl_keyboard_create(win)) {
         free_window(win);
         return NULL;
     }
@@ -33,40 +33,40 @@ lswf_window_t *lswf_window_create(const char *title, int width, int height)
     if (!windows) main_window = win;
     win->next = windows;
     windows = win;
-    lswf_window_make_current(win);
+    lsaf_window_make_current(win);
     return win;
 }
 
-lswf_window_t *lswf_window_get_main(void)
+lsaf_window_t *lsaf_window_get_main(void)
 {
     return main_window && !main_window->closing ? main_window : NULL;
 }
 
-lswf_window_t *lswf_window_get_current(void)
+lsaf_window_t *lsaf_window_get_current(void)
 {
     if (!windows) return NULL;
     lv_display_t *display = lv_display_get_default();
-    for (lswf_window_t *win = windows; win; win = win->next) {
+    for (lsaf_window_t *win = windows; win; win = win->next) {
         if (win->display == display && !win->closing) return win;
     }
     return NULL;
 }
 
-void lswf_window_make_current(lswf_window_t *window)
+void lsaf_window_make_current(lsaf_window_t *window)
 {
     lv_display_set_default(window->display);
     lv_group_set_default(window->group);
 }
 
-lswf_context_t lswf_enter_window(lswf_window_t *win)
+lsaf_context_t lsaf_enter_window(lsaf_window_t *win)
 {
-    lswf_context_t previous = {lv_display_get_default(), lv_group_get_default()};
+    lsaf_context_t previous = {lv_display_get_default(), lv_group_get_default()};
     /* LVGL uses the global display for hover tests and the group for new widgets. */
-    lswf_window_make_current(win);
+    lsaf_window_make_current(win);
     return previous;
 }
 
-void lswf_leave_window(lswf_window_t *win, lswf_context_t previous)
+void lsaf_leave_window(lsaf_window_t *win, lsaf_context_t previous)
 {
     /* Preserve a different window explicitly selected by an input callback. */
     if (lv_display_get_default() == win->display && lv_group_get_default() == win->group) {
@@ -75,44 +75,44 @@ void lswf_leave_window(lswf_window_t *win, lswf_context_t previous)
     }
 }
 
-lv_display_t *lswf_window_get_display(lswf_window_t *window)
+lv_display_t *lsaf_window_get_display(lsaf_window_t *window)
 {
     return window->display;
 }
 
-void lswf_window_set_title(lswf_window_t *window, const char *title)
+void lsaf_window_set_title(lsaf_window_t *window, const char *title)
 {
     SDL_SetWindowTitle(window->window, title);
 }
 
-void lswf_window_destroy(lswf_window_t *window)
+void lsaf_window_destroy(lsaf_window_t *window)
 {
     window->closing = true;
 }
 
-lswf_window_t *lswf_window_from_id(SDL_WindowID id)
+lsaf_window_t *lsaf_window_from_id(SDL_WindowID id)
 {
-    lswf_window_t *win = windows;
+    lsaf_window_t *win = windows;
     while (win && win->id != id) win = win->next;
     return win && !win->closing ? win : NULL;
 }
 
-bool lswf_window_is_empty(void)
+bool lsaf_window_is_empty(void)
 {
     return windows == NULL;
 }
 
-void lswf_window_reap(void)
+void lsaf_window_reap(void)
 {
-    lswf_window_t **link = &windows;
+    lsaf_window_t **link = &windows;
     while (*link) {
-        lswf_window_t *win = *link;
+        lsaf_window_t *win = *link;
         if (win->closing) {
             *link = win->next;
             if (lv_display_get_default() == win->display || lv_group_get_default() == win->group) {
-                lswf_window_t *next = windows;
+                lsaf_window_t *next = windows;
                 while (next && next->closing) next = next->next;
-                if (next) lswf_window_make_current(next);
+                if (next) lsaf_window_make_current(next);
             }
             free_window(win);
         } else {
@@ -121,10 +121,10 @@ void lswf_window_reap(void)
     }
 }
 
-void lswf_window_destroy_all(void)
+void lsaf_window_destroy_all(void)
 {
     while (windows) {
-        lswf_window_t *win = windows;
+        lsaf_window_t *win = windows;
         windows = win->next;
         free_window(win);
     }

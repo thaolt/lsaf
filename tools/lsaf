@@ -2,7 +2,7 @@
 set -eu
 
 if [ "$#" -ne 2 ] || [ "$1" != new ]; then
-    echo "Usage: lswf new path/to/myapp" >&2
+    echo "Usage: lsaf new path/to/myapp" >&2
     exit 1
 fi
 
@@ -10,7 +10,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 dest=$2
 name=${dest##*/}
 case "$name" in
-    ''|[!a-zA-Z]*|*[!a-zA-Z0-9_]*|all|run|windows|android|native|clean|lswf|SDL3|libs|classes|ndk|obj)
+    ''|[!a-zA-Z]*|*[!a-zA-Z0-9_]*|all|run|windows|android|native|clean|lsaf|SDL3|libs|classes|ndk|obj)
         echo "Choose an app name starting with a letter, using letters, digits and underscores, distinct from build targets." >&2
         exit 1 ;;
 esac
@@ -20,5 +20,5 @@ template="$root/templates/basic"
 cp "$template/Makefile" "$template/.gitignore" "$dest/"
 cp -R "$template/src" "$dest/"
 sed "s/myapp/$name/g; s/My App/$name/g" "$template/app.mk" > "$dest/app.mk"
-printf 'LSWF_DIR := %s\n' "$root" > "$dest/local.mk"
+printf 'LSAF_DIR := %s\n' "$root" > "$dest/local.mk"
 printf 'Created %s. Run make -C "%s" -j8 run\n' "$name" "$dest"

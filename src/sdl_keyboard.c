@@ -2,12 +2,12 @@
 
 static void read_keyboard(lv_indev_t *indev, lv_indev_data_t *data)
 {
-    lswf_window_t *win = lv_indev_get_user_data(indev);
+    lsaf_window_t *win = lv_indev_get_user_data(indev);
     data->key = win->key;
     data->state = win->key_state;
 }
 
-static lv_obj_t *focused_textarea(lswf_window_t *win)
+static lv_obj_t *focused_textarea(lsaf_window_t *win)
 {
     lv_obj_t *obj = win && win->group ? lv_group_get_focused(win->group) : NULL;
     if (obj && lv_obj_has_class(obj, &lv_textarea_class) && !lv_obj_has_state(obj, LV_STATE_DISABLED)) {
@@ -63,7 +63,7 @@ static uint32_t map_key(const SDL_KeyboardEvent *event, bool text_focused)
     return symbol >= 0x21 && symbol < 0x7f ? symbol : 0;
 }
 
-bool lswf_sdl_keyboard_create(lswf_window_t *win)
+bool lsaf_sdl_keyboard_create(lsaf_window_t *win)
 {
     win->group = lv_group_create();
     if (!win->group) return false;
@@ -82,21 +82,21 @@ bool lswf_sdl_keyboard_create(lswf_window_t *win)
     return true;
 }
 
-void lswf_sdl_keyboard_sync(void)
+void lsaf_sdl_keyboard_sync(void)
 {
     SDL_Window *focus = SDL_GetKeyboardFocus();
-    lswf_window_t *win = focus ? lswf_window_from_id(SDL_GetWindowID(focus)) : NULL;
-    lswf_sdl_ime_sync(win ? win->window : NULL, focused_textarea(win));
+    lsaf_window_t *win = focus ? lsaf_window_from_id(SDL_GetWindowID(focus)) : NULL;
+    lsaf_sdl_ime_sync(win ? win->window : NULL, focused_textarea(win));
 }
 
-void lswf_sdl_keyboard_process_event(lswf_window_t *win, const SDL_Event *event)
+void lsaf_sdl_keyboard_process_event(lsaf_window_t *win, const SDL_Event *event)
 {
     if (event->type == SDL_EVENT_TEXT_INPUT || event->type == SDL_EVENT_TEXT_EDITING ||
         event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-        lswf_sdl_ime_process_event(event, focused_textarea(win));
+        lsaf_sdl_ime_process_event(event, focused_textarea(win));
     } else if (event->type == SDL_EVENT_KEY_DOWN) {
-        if (lswf_sdl_ime_is_composing()) {
-            if (event->key.key == SDLK_ESCAPE) lswf_sdl_ime_cancel();
+        if (lsaf_sdl_ime_is_composing()) {
+            if (event->key.key == SDLK_ESCAPE) lsaf_sdl_ime_cancel();
             return;
         }
         win->key = map_key(&event->key, focused_textarea(win) != NULL);
