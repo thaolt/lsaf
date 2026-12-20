@@ -8,6 +8,15 @@ static void read_mouse(lv_indev_t *indev, lv_indev_data_t *data)
     data->state = win->mouse_state;
 }
 
+static void poll_mouse(lv_timer_t *timer)
+{
+    lv_indev_t *mouse = lv_timer_get_user_data(timer);
+    lswf_window_t *win = lv_indev_get_user_data(mouse);
+    lswf_context_t previous = lswf_enter_window(win);
+    lv_indev_read(mouse);
+    lswf_leave_window(win, previous);
+}
+
 bool lswf_sdl_mouse_create(lswf_window_t *win)
 {
     win->mouse = lv_indev_create();
@@ -18,6 +27,7 @@ bool lswf_sdl_mouse_create(lswf_window_t *win)
     lv_indev_set_type(win->mouse, LV_INDEV_TYPE_POINTER);
     lv_indev_set_display(win->mouse, win->display);
     lv_indev_set_read_cb(win->mouse, read_mouse);
+    lv_timer_set_cb(lv_indev_get_read_timer(win->mouse), poll_mouse);
     return true;
 }
 

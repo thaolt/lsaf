@@ -39,13 +39,17 @@ static void dispatch(const SDL_Event *event)
         lswf_window_destroy(win);
         return;
     }
+    lswf_context_t previous = lswf_enter_window(win);
     lswf_sdl_mouse_process_event(win, event);
     lswf_sdl_keyboard_process_event(win, event);
+    lswf_leave_window(win, previous);
 }
 
 bool lswf_init(const char *title, int width, int height)
 {
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
+    /* Let the window list decide when closing a window should quit the app. */
+    SDL_SetHintWithPriority(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0", SDL_HINT_OVERRIDE);
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_Log("%s", SDL_GetError());
         return false;

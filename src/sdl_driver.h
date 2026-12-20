@@ -24,6 +24,13 @@ struct lswf_window {
 
 bool lswf_sdl_display_create(lswf_window_t *win, const char *title, int width, int height);
 bool lswf_sdl_mouse_create(lswf_window_t *win);
+typedef struct {
+    lv_display_t *display;
+    lv_group_t *group;
+} lswf_context_t;
+
+lswf_context_t lswf_enter_window(lswf_window_t *win);
+void lswf_leave_window(lswf_window_t *win, lswf_context_t previous);
 void lswf_sdl_mouse_process_event(lswf_window_t *win, const SDL_Event *event);
 bool lswf_sdl_keyboard_create(lswf_window_t *win);
 void lswf_sdl_keyboard_process_event(lswf_window_t *win, const SDL_Event *event);
