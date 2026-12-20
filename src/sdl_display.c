@@ -7,6 +7,7 @@ static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *data)
     int pitch = lv_display_get_horizontal_resolution(display) * sizeof(uint32_t);
     SDL_UpdateTexture(win->texture, NULL, data, pitch);
 #ifdef __ANDROID__
+    /* TODO: Match the letterbox color to the active LVGL screen background. */
     SDL_SetRenderDrawColor(win->renderer, 245, 245, 245, 255);
     SDL_RenderClear(win->renderer);
 #endif
