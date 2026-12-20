@@ -6,7 +6,7 @@
 
 CC := clang
 PKG_CONFIG ?= pkg-config
-BUILD := build/macos
+BUILD := build-macos
 
 CFLAGS ?= -O2
 CPPFLAGS += -DLV_CONF_SKIP -DLV_FONT_MONTSERRAT_32=1 -Iinclude -Ilvgl/include

@@ -1,5 +1,6 @@
 # GNU Make build directory and sample executables
 /build/
+/build-win32/
 
 # Object files, dependency files and compiled libraries
 *.o
