@@ -1,44 +1,134 @@
-# LSWF
+# LSWF — Little Simple Widget Framework
 
-## Build
+LSWF is a C adapter between LVGL widgets and SDL3 desktop windows. LVGL draws
+into a CPU framebuffer. SDL3 presents it through a renderer that may use the GPU.
 
-Use 8 parallel jobs:
+## Working agreements
 
-    make -j8 sample widget_sample login_sample multi_window_sample calculator_sample
-    ./build/calculator_sample
+- Keep changes scoped to the request. For a review, report findings with file
+  and line references and leave the working tree alone. Commit only on request.
+- Check `git status --short` before editing. Preserve unrelated and untracked work.
+- Treat `lvgl/` and `SDL/` as vendor submodules. Keep fixes in LSWF and preserve
+  both pinned revisions unless the user requests a dependency update.
+- Use GNU Make with 8 parallel jobs. Keep generated files under the build
+  directories. Keep sample-specific behavior in `samples/`.
+- Follow the existing C style and use the public LVGL and SDL3 APIs. Check the
+  pinned LVGL headers and the installed SDL3 version when APIs differ.
 
-To check a sample without a window, add a timeout. Exit code 124 means it ran until the timeout:
+## Where changes belong
 
-    SDL_VIDEO_DRIVER=offscreen timeout 4 ./build/login_sample
+| File | Responsibility |
+| --- | --- |
+| `include/lswf.h` | Public API, opaque window handles and lifetime rules |
+| `src/sdl_driver.h` | Private window state and driver interfaces |
+| `src/lswf.c` | Initialization, SDL event dispatch, LVGL timers and shutdown |
+| `src/lswf_window.c` | Window ownership, current context and deferred destruction |
+| `src/sdl_display.c` | Framebuffer, texture upload and presentation |
+| `src/sdl_mouse.c`, `src/sdl_keyboard.c` | Pointer input, keyboard navigation and focus |
+| `src/sdl_ime.c` | Composition preview, caret geometry and native text input |
 
-## Windows (MinGW, run under Wine)
+Keep application code independent of private driver headers. When adding a
+source file or sample, update the source lists, targets, dependency includes
+and cleanup rules in every applicable Makefile. Keep LVGL configuration flags
+consistent between the framework, LVGL and sample objects.
 
-One-time install:
+## Behavior to preserve
 
-    sudo dnf install mingw64-gcc mingw64-SDL3 wine
+- Route input by SDL window ID. During callbacks, the LVGL default display
+  and focus group must belong to the same window. Cover timer-driven mouse
+  reads too. Preserve an explicit window switch made inside a callback.
+- Window destruction is deferred. Stop delivering input when closing starts.
+  Restore both defaults to a surviving window and invalidate closed handles.
+  The main window and current window can differ.
+- LSWF controls exit on last close. With that option disabled, the loop must
+  keep running until an explicit quit. Keep explicit SDL quit events working.
+- Text fields receive committed UTF-8 through `SDL_EVENT_TEXT_INPUT`. Keep
+  `SDL_EVENT_TEXT_EDITING` previews separate, mask passwords and report the
+  caret in window coordinates. Avoid inserting keypad characters twice.
+- Always signal `lv_display_flush_ready()` when a flush completes. The current
+  driver uploads a full frame. Partial rendering would require matching changes
+  to the upload rectangle and pitch.
 
-Build and run:
+## Build and run
 
-    make -f Makefile.win32 -j8
-    make -f Makefile.win32 run-calculator_sample
+Run commands from the repository root. On a fresh checkout with missing
+submodules, run `git submodule update --init --recursive`. Builds compile
+`lvgl/src` and use the target platform's installed SDL3 via pkg-config.
 
-Output goes to `build-win32/`, separate from the Linux `build/`.
+### Linux
 
-## Sanitizers (AddressSanitizer and UBSan)
+Use a C compiler, GNU Make, pkg-config and SDL3 development headers.
+Plain `make` builds the button sample. To build all five and run one:
 
-One-time install:
+```sh
+pkg-config --modversion sdl3
+make -j8 sample widget_sample login_sample multi_window_sample calculator_sample
+./build/calculator_sample
+```
 
-    sudo dnf install libasan libubsan
+### Windows from Fedora
 
-Build and run:
+Install once with `sudo dnf install mingw64-gcc mingw64-SDL3 wine`.
 
-    make clean
-    make CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -O1 -g" \
-         LDFLAGS="-fsanitize=address,undefined" \
-         sample widget_sample login_sample multi_window_sample
-    ASAN_OPTIONS=detect_leaks=0 SDL_VIDEO_DRIVER=offscreen timeout 4 ./build/login_sample
+```sh
+make -f Makefile.win32 -j8
+make -f Makefile.win32 -j8 run-calculator_sample
+```
 
-Leak detection stays off. SDL3 allocates about 22 KB when it first creates a renderer, and it
-never frees it. A program that only calls SDL reports the same amount.
+The MinGW-w64 build places the executables and SDL3.dll together in
+`build-win32/`. The run target uses Wine. Report native Windows testing separately.
 
-Run `make clean` before a normal build, because sanitizer objects don't link into a normal build.
+### macOS
+
+Use Xcode Command Line Tools and install dependencies with
+`brew install sdl3 pkgconf`. Use `gmake` if GNU Make is installed under that name.
+
+```sh
+make -f Makefile.macos -j8
+make -f Makefile.macos -j8 run-calculator_sample
+```
+
+Outputs go to `build/macos/`. The macOS clean target removes that directory.
+The Linux clean target removes all of `build/`, including macOS outputs.
+
+## Verify changes
+
+Build affected samples. For shared driver or public API changes, build all
+five. Use the closest sample to exercise the changed behavior.
+
+| Sample | What to check |
+| --- | --- |
+| `sample` | Clicking the button changes its label to “Clicked!” |
+| `widget_sample` | Chart updates, pauses and resumes. Record the SDL renderer when comparing timing. |
+| `login_sample` | Tab and Shift-Tab, keypad entry, masked password, Enter and IME commit or cancellation |
+| `multi_window_sample` | Independent focus and typing, hover in an inactive window, closing windows in different orders |
+| `calculator_sample` | Mouse and keypad input, shifted operators, backspace, division by zero and recovery |
+
+For a Linux startup check without a visible window:
+
+```sh
+SDL_VIDEO_DRIVER=offscreen timeout 4 ./build/login_sample
+```
+
+Exit 124 means the process ran until the timeout. Check stderr too. Use an
+interactive session or a virtual display to verify input and window behavior.
+For IME changes, distinguish synthetic events from tests with a native input
+method. Report what ran and any platforms or behaviors left unverified.
+
+## Linux sanitizers
+
+Install once on Fedora with `sudo dnf install libasan libubsan`. Clean before
+and after changing compiler flags because Make reuses existing objects.
+
+```sh
+make clean
+make -j8 CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -O1 -g" \
+    LDFLAGS="-fsanitize=address,undefined" \
+    sample widget_sample login_sample multi_window_sample calculator_sample
+ASAN_OPTIONS=detect_leaks=0 SDL_VIDEO_DRIVER=offscreen timeout 4 ./build/login_sample
+make clean
+```
+
+The standard smoke test disables leak detection because an SDL-only renderer
+test also retained about 22 KB in the original environment. AddressSanitizer
+and UBSan diagnostics still need investigation. Rebuild normally after cleanup.
