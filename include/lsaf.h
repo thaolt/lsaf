@@ -14,6 +14,22 @@ bool lsaf_init(const char *title, int width, int height);
 void lsaf_run(void);
 void lsaf_deinit(void);
 
+typedef enum {
+    LSAF_FONT_SANS,
+    LSAF_FONT_MONO
+} lsaf_font_family_t;
+
+/* On the UI thread between lsaf_init and lsaf_deinit. Fonts are cached by
+ * family and pixel size (1..256). Borrow the result, never free or resize it.
+ * Returns NULL on failure. Both families include LVGL symbol fallback. */
+const lv_font_t *lsaf_font(lsaf_font_family_t family, int pixels);
+const lv_font_t *lsaf_get_default_font(void);
+
+/* Updates the shared LVGL default theme, including existing windows.
+ * Pass NULL to restore Noto Sans. Caller-supplied fonts must remain valid
+ * while in use. Explicit widget styles take precedence. */
+bool lsaf_set_default_font(const lv_font_t *font);
+
 /* Stops lsaf_run(). Safe to call from LVGL callbacks. */
 void lsaf_quit(void);
 

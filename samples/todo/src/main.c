@@ -5,9 +5,6 @@ static lv_obj_t *input;
 static lv_obj_t *tasks;
 static lv_obj_t *notice;
 
-/* Each task owns several widgets. Extend LVGL's heap for this sample only. */
-static uint64_t task_pools[8][LV_MEM_SIZE / sizeof(uint64_t)];
-
 static void show_completion(lv_obj_t *button)
 {
     bool done = lv_obj_has_state(button, LV_STATE_CHECKED);
@@ -93,12 +90,6 @@ int main(int argc, char **argv)
     (void)argv;
 
     if (!lsaf_init("LSAF - TODO List", 800, 600)) return 1;
-    for (size_t i = 0; i < sizeof(task_pools) / sizeof(task_pools[0]); i++) {
-        if (!lv_mem_add_pool(task_pools[i], sizeof(task_pools[i]))) {
-            lsaf_deinit();
-            return 1;
-        }
-    }
 
     lv_obj_t *screen = lv_screen_active();
     lv_obj_set_style_bg_color(screen, lv_color_hex(0x1f1f1f), 0);

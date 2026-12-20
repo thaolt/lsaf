@@ -70,7 +70,7 @@ bool lsaf_init(const char *title, int width, int height)
     lv_init();
     lv_tick_set_cb(tick);
 
-    if (!lsaf_window_create(title, width, height)) {
+    if (!lsaf_window_create(title, width, height) || !lsaf_set_default_font(NULL)) {
         lsaf_deinit();
         return false;
     }
@@ -106,6 +106,7 @@ void lsaf_run(void)
 void lsaf_deinit(void)
 {
     lsaf_window_destroy_all();
+    lsaf_fonts_destroy();
     lv_deinit();
     SDL_Quit();
 }

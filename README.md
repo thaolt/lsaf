@@ -39,12 +39,12 @@ make -f Makefile.win32 -j8
 make -f Makefile.win32 -j8 run-calculator_sample
 ```
 
-The build places all six 64-bit executables in `build-win32/`. To run a
+The build places all seven 64-bit executables in `build-win32/`. To run a
 sample on Windows, copy its `.exe` and the accompanying `SDL3.dll` together.
 
 ### Android from Linux
 
-The login and calculator samples build as separate debug APKs for ARM64
+The login, calculator and font samples build as separate debug APKs for ARM64
 and x86-64 devices running Android 7.0 or later. Install a JDK (17 or newer),
 GNU Make, zip, Android SDK Platform 36, Build Tools 36.0.0, Platform Tools,
 and the Android NDK. This build compiles SDL3 and its Java activity from
@@ -131,12 +131,13 @@ to build and launch one independently. On Linux, use its target name with
 | [multi_window_sample](samples/multi_window/src/main.c) | Type in two independent windows, close either one, then quit from the main window. |
 | [calculator_sample](samples/calculator/src/main.c) | Enter arithmetic expressions with the mouse, keyboard, or numeric keypad. |
 | [todo_sample](samples/todo/src/main.c) | Add tasks with Enter or Add Task, click a task to toggle completion, and use the trash icon to delete it. Tasks last for the session. |
+| [font_sample](samples/font/src/main.c) | Switch between Noto Sans and Mono. Check Vietnamese accents and LVGL icons. |
 | [widget_sample](samples/widget/src/main.c) | Pause and resume a live chart and compare frame rate, LVGL draw time, and SDL presentation time. |
 
-To build all six on Linux:
+To build all seven on Linux:
 
 ```sh
-make -j8 sample widget_sample login_sample multi_window_sample calculator_sample todo_sample
+make -j8 sample widget_sample login_sample multi_window_sample calculator_sample todo_sample font_sample
 ```
 
 ## Write a window in C
@@ -194,6 +195,44 @@ if (second) {
 - Closing the last window ends the event loop by default. Call
   `lsaf_set_quit_on_last_window(false)` to keep it running without windows.
   A callback can call `lsaf_quit()` to end the loop.
+
+## Fonts
+
+LSAF sets the shared LVGL default theme to **Noto Sans Regular, 15 px**.
+Noto Sans Mono is available at the same sizes. Both use LVGL's Montserrat
+fonts for symbols. Apps that need Japanese can supply their own font.
+The two [bundled fonts and their license](assets/fonts/) add about 1.2 MiB
+per architecture. LVGL's Tiny TTF draws glyphs on demand. LSAF uses the C
+allocator for LVGL so that glyph caches can grow beyond the fixed 64 KiB pool.
+
+```sh
+make -j8 run-font_sample
+# Or build and launch on an authorized Android device
+make -f Makefile.android -j8 run-font_sample
+```
+
+Use the font API on the UI thread after `lsaf_init()` and before
+`lsaf_deinit()`. This example assumes an existing LVGL label.
+
+```c
+const lv_font_t *mono = lsaf_font(LSAF_FONT_MONO, 16);
+if (mono) lv_obj_set_style_text_font(label, mono, 0);
+
+const lv_font_t *body = lsaf_font(LSAF_FONT_SANS, 18);
+if (body) lsaf_set_default_font(body);
+```
+
+- `lsaf_font(family, pixels)` caches sizes 1–256 and returns NULL on failure.
+  LSAF owns the returned fonts until shutdown. Do not resize or free them.
+- `lsaf_get_default_font()` returns the current LSAF default. Use it for custom
+  drawing. LVGL's compile-time `LV_FONT_DEFAULT` remains the bitmap font.
+- `lsaf_set_default_font(font)` updates inherited styles in existing and new
+  windows using the LVGL default theme. Pass NULL to reset. A custom LVGL
+  font must remain alive while in use and supply its own fallbacks.
+  Explicit widget styles take precedence.
+
+Use precomposed UTF-8 (NFC) for Vietnamese. Tiny TTF does not normalize
+input or provide full shaping for combining sequences.
 
 ## Rendering and text input
 

@@ -21,6 +21,7 @@ into a CPU framebuffer. SDL3 presents it through a renderer that may use the GPU
 | --- | --- |
 | `include/lsaf.h` | Public API, opaque window handles and lifetime rules |
 | `src/sdl_driver.h` | Private window state and driver interfaces |
+| `src/lsaf_font.c`, `src/font_data.S` | Tiny TTF cache, default theme and bundled font data |
 | `src/lsaf.c` | Initialization, SDL event dispatch, LVGL timers and shutdown |
 | `src/lsaf_window.c` | Window ownership, current context and deferred destruction |
 | `src/sdl_display.c` | Framebuffer, texture upload and presentation |
@@ -58,11 +59,11 @@ submodules, run `git submodule update --init --recursive`. Builds compile
 ### Linux
 
 Use a C compiler, GNU Make, pkg-config and SDL3 development headers.
-Plain `make` builds the button sample. To build all six and run one:
+Plain `make` builds the button sample. To build all seven and run one:
 
 ```sh
 pkg-config --modversion sdl3
-make -j8 sample widget_sample login_sample multi_window_sample calculator_sample todo_sample
+make -j8 sample widget_sample login_sample multi_window_sample calculator_sample todo_sample font_sample
 ./build/calculator_sample
 ```
 
@@ -93,7 +94,7 @@ Desktop clean targets preserve the Android debug keystore.
 
 ### Android and standalone projects
 
-Run `make -f Makefile.android -j8` for the login and calculator APKs.
+Run `make -f Makefile.android -j8` for the login, calculator and font APKs.
 Android builds use the pinned SDL submodule and files in `platform/android/`.
 Shared GNU Make rules live in `mk/`. Each sample has an `app.mk` and
 `src/main.c`. Register sample directories in the root Makefile. Check
@@ -102,7 +103,7 @@ Shared GNU Make rules live in `mk/`. Each sample has an `app.mk` and
 ## Verify changes
 
 Build affected samples. For shared driver or public API changes, build all
-six. Use the closest sample to exercise the changed behavior.
+seven. Use the closest sample to exercise the changed behavior.
 
 | Sample | What to check |
 | --- | --- |
@@ -111,6 +112,7 @@ six. Use the closest sample to exercise the changed behavior.
 | `widget_sample` | Chart updates, pauses and resumes. Record the SDL renderer when comparing timing. |
 | `login_sample` | Tab and Shift-Tab, keypad entry, masked password, Enter and IME commit or cancellation |
 | `multi_window_sample` | Independent focus and typing, hover in an inactive window, closing windows in different orders |
+| `font_sample` | Toggle Sans and Mono, check Vietnamese, currency and LVGL symbols |
 | `calculator_sample` | Mouse and keypad input, shifted operators, backspace, division by zero and recovery |
 
 For a Linux startup check without a visible window:
@@ -133,7 +135,7 @@ and after changing compiler flags because Make reuses existing objects.
 make clean
 make -j8 CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -O1 -g" \
     LDFLAGS="-fsanitize=address,undefined" \
-    sample widget_sample login_sample multi_window_sample calculator_sample todo_sample
+    sample widget_sample login_sample multi_window_sample calculator_sample todo_sample font_sample
 ASAN_OPTIONS=detect_leaks=0 SDL_VIDEO_DRIVER=offscreen timeout 4 ./build/login_sample
 make clean
 ```

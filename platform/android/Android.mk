@@ -1,16 +1,21 @@
 LSAF_ROOT := $(abspath $(call my-dir)/../..)
 include $(abspath $(call my-dir)/../..)/SDL/Android.mk
 
+include $(LSAF_ROOT)/mk/fonts.mk
 LOCAL_PATH := $(LSAF_ROOT)
 include $(CLEAR_VARS)
 LOCAL_MODULE := lsaf
-LOCAL_SRC_FILES := src/lsaf.c src/lsaf_window.c src/sdl_display.c src/sdl_mouse.c \
+LOCAL_SRC_FILES := src/lsaf.c src/lsaf_font.c src/font_data.S src/lsaf_window.c src/sdl_display.c src/sdl_mouse.c \
                    src/sdl_keyboard.c src/sdl_ime.c $(patsubst $(LSAF_ROOT)/%,%,$(shell find $(LSAF_ROOT)/lvgl/src -name '*.c'))
 LOCAL_EXPORT_C_INCLUDES := $(LOCAL_PATH)/include $(LOCAL_PATH)/lvgl/include
 LOCAL_C_INCLUDES := $(LOCAL_EXPORT_C_INCLUDES)
-LOCAL_EXPORT_CFLAGS := -DLV_CONF_SKIP -DLV_FONT_MONTSERRAT_32=1
+LOCAL_ASFLAGS := $(LSAF_FONT_ASFLAGS)
+LOCAL_EXPORT_CFLAGS := $(LSAF_FONT_FLAGS) -DLV_CONF_SKIP -DLV_FONT_MONTSERRAT_32=1
 LOCAL_CFLAGS := $(LOCAL_EXPORT_CFLAGS)
 LOCAL_SHARED_LIBRARIES := SDL3
+# ndk-build does not track flag changes or the assembler's embedded files.
+$(addprefix $(TARGET_OBJS)/lsaf/,$(patsubst %.c,%.o,$(filter %.c,$(LOCAL_SRC_FILES)))): $(LSAF_ROOT)/mk/fonts.mk
+$(TARGET_OBJS)/lsaf/src/font_data.o: $(LSAF_FONT_FILES)
 include $(BUILD_STATIC_LIBRARY)
 
 define app_module

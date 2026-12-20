@@ -1,8 +1,9 @@
+include $(LSAF_ROOT)/mk/fonts.mk
 BIN ?= $(BUILD)
 PKG_CONFIG ?= pkg-config
 SDL_CFLAGS := $(shell $(PKG_CONFIG) --cflags sdl3)
 SDL_LIBS ?= $(shell $(PKG_CONFIG) --libs sdl3)
-CPPFLAGS += -DLV_CONF_SKIP -DLV_FONT_MONTSERRAT_32=1 -I$(LSAF_ROOT)/include -I$(LSAF_ROOT)/lvgl/include $(SDL_CFLAGS)
+CPPFLAGS += $(LSAF_FONT_FLAGS) -DLV_CONF_SKIP -DLV_FONT_MONTSERRAT_32=1 -I$(LSAF_ROOT)/include -I$(LSAF_ROOT)/lvgl/include $(SDL_CFLAGS)
 LDLIBS += $(SDL_LIBS) -lm
 
 CONFIG := $(MAKEFILE_LIST)
@@ -16,9 +17,14 @@ $(OBJECTS) $(APP_OBJECTS):
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
+FONT_OBJECT := $(BUILD)/framework/src/font_data.o
+$(FONT_OBJECT): $(LSAF_ROOT)/src/font_data.S $(LSAF_FONT_FILES) $(CONFIG)
+	@mkdir -p $(@D)
+	$(CC) $(LSAF_FONT_ASFLAGS) -c $< -o $@
+
 define application
 $(1): $(BIN)/$(1)$(EXE) $(RUNTIME)
-$(BIN)/$(1)$(EXE): $(patsubst %.c,$(BUILD)/app/%.o,$($(1)_SOURCES)) $(OBJECTS)
+$(BIN)/$(1)$(EXE): $(patsubst %.c,$(BUILD)/app/%.o,$($(1)_SOURCES)) $(OBJECTS) $(FONT_OBJECT)
 	$$(CC) $$(LDFLAGS) $$^ $$(LDLIBS) -o $$@
 .PHONY: run-$(1)
 run-$(1): $(1)

@@ -22,6 +22,7 @@ struct lsaf_window {
     lsaf_window_t *next;
 };
 
+void lsaf_fonts_destroy(void);
 bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, int height);
 bool lsaf_sdl_mouse_create(lsaf_window_t *win);
 typedef struct {
