@@ -22,7 +22,8 @@ bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, i
         return false;
     }
 
-    if (!SDL_CreateWindowAndRenderer(title, width, height, 0, &win->window, &win->renderer)) {
+    SDL_WindowFlags flags = win->resizable ? SDL_WINDOW_RESIZABLE : 0;
+    if (!SDL_CreateWindowAndRenderer(title, width, height, flags, &win->window, &win->renderer)) {
         SDL_Log("%s", SDL_GetError());
         return false;
     }

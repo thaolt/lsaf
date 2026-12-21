@@ -68,7 +68,7 @@ static void dispatch(SDL_Event *event)
     lsaf_leave_window(win, previous);
 }
 
-bool lsaf_init(const char *title, int width, int height)
+static bool init_window(const char *title, int width, int height, bool resizable)
 {
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
     /* Let the window list decide when closing a window should quit the app. */
@@ -81,11 +81,21 @@ bool lsaf_init(const char *title, int width, int height)
     lv_init();
     lv_tick_set_cb(tick);
 
-    if (!lsaf_window_create(title, width, height) || !lsaf_set_default_font(NULL)) {
+    if (!lsaf_window_create_internal(title, width, height, resizable) || !lsaf_set_default_font(NULL)) {
         lsaf_deinit();
         return false;
     }
     return true;
+}
+
+bool lsaf_init(const char *title, int width, int height)
+{
+    return init_window(title, width, height, false);
+}
+
+bool lsaf_init_resizable(const char *title, int width, int height)
+{
+    return init_window(title, width, height, true);
 }
 
 void lsaf_run(void)

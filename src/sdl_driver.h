@@ -34,6 +34,7 @@ struct lsaf_window {
 bool lsaf_sdl_clipboard_has_text(void);
 void lsaf_sdl_mouse_destroy(lsaf_window_t *win);
 void lsaf_fonts_destroy(void);
+lsaf_window_t *lsaf_window_create_internal(const char *title, int width, int height, bool resizable);
 void lsaf_sdl_display_resize(lsaf_window_t *win);
 bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, int height);
 bool lsaf_sdl_mouse_create(lsaf_window_t *win);

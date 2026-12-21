@@ -11,6 +11,8 @@
 typedef struct lsaf_window lsaf_window_t;
 
 bool lsaf_init(const char *title, int width, int height);
+/* Request resizing at creation so Android follows user orientation from launch. */
+bool lsaf_init_resizable(const char *title, int width, int height);
 void lsaf_run(void);
 void lsaf_deinit(void);
 

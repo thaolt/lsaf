@@ -21,9 +21,15 @@ static void free_window(lsaf_window_t *win)
 
 lsaf_window_t *lsaf_window_create(const char *title, int width, int height)
 {
+    return lsaf_window_create_internal(title, width, height, false);
+}
+
+lsaf_window_t *lsaf_window_create_internal(const char *title, int width, int height, bool resizable)
+{
     lsaf_window_t *win = SDL_calloc(1, sizeof(*win));
     if (!win) return NULL;
 
+    win->resizable = resizable;
     if (!lsaf_sdl_display_create(win, title, width, height) || !lsaf_sdl_mouse_create(win) ||
         !lsaf_sdl_keyboard_create(win)) {
         free_window(win);
@@ -35,6 +41,7 @@ lsaf_window_t *lsaf_window_create(const char *title, int width, int height)
     win->next = windows;
     windows = win;
     lsaf_window_make_current(win);
+    if (resizable) lsaf_sdl_display_resize(win);
     return win;
 }
 
