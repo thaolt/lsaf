@@ -1,4 +1,4 @@
-#include "sdl_driver.h"
+#include "../sdl_driver.h"
 
 enum { CUT, COPY, PASTE, SELECT_ALL, ACTION_COUNT };
 
@@ -64,7 +64,7 @@ void lsaf_menu_open(lsaf_window_t *win, lv_obj_t *field, lv_point_t point, bool 
         lsaf_textedit_context(win, field, point, touch);
 
     bool copy = lv_textarea_text_is_selected(field) && !lv_textarea_get_password_mode(field);
-    bool enabled[] = {copy, copy, SDL_HasClipboardText(), *lv_textarea_get_text(field) != 0};
+    bool enabled[] = {copy, copy, lsaf_sdl_clipboard_has_text(), *lv_textarea_get_text(field) != 0};
     static const char *const captions[] = {"Cut", "Copy", "Paste", "Select all"};
     int32_t w = lv_display_get_horizontal_resolution(win->display);
     int32_t h = lv_display_get_vertical_resolution(win->display);

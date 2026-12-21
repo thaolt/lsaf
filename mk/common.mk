@@ -1,4 +1,5 @@
 include $(LSAF_ROOT)/mk/fonts.mk
+include $(LSAF_ROOT)/mk/sources.mk
 BIN ?= $(BUILD)
 PKG_CONFIG ?= pkg-config
 SDL_CFLAGS := $(shell $(PKG_CONFIG) --cflags sdl3)
@@ -7,7 +8,7 @@ CPPFLAGS += $(LSAF_FONT_FLAGS) -DLV_CONF_SKIP -DLV_FONT_MONTSERRAT_32=1 -I$(LSAF
 LDLIBS += $(SDL_LIBS) -lm
 
 CONFIG := $(MAKEFILE_LIST)
-SOURCES := $(wildcard $(LSAF_ROOT)/src/*.c) $(shell find $(LSAF_ROOT)/lvgl/src -name '*.c')
+SOURCES := $(LSAF_C_SOURCES) $(shell find $(LSAF_ROOT)/lvgl/src -name '*.c')
 OBJECTS := $(patsubst $(LSAF_ROOT)/%.c,$(BUILD)/framework/%.o,$(SOURCES))
 APP_OBJECTS := $(patsubst %.c,$(BUILD)/app/%.o,$(foreach app,$(APPS),$($(app)_SOURCES)))
 

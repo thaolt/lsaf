@@ -1,24 +1,7 @@
 #ifndef LSAF_SDL_DRIVER_H
 #define LSAF_SDL_DRIVER_H
 
-#include "lsaf.h"
-#include <SDL3/SDL.h>
-
-typedef struct {
-    lv_obj_t *field;
-    lv_point_t origin;
-    uint32_t first, end;
-    lv_dir_t scroll_dir;
-    Uint8 clicks;
-    bool shift, touch, selecting;
-} text_drag_t;
-
-typedef struct {
-    lv_obj_t *dot[2];
-    lv_point_t caret[2], offset;
-    uint32_t anchor;
-    bool dragging;
-} text_handles_t;
+#include "textedit/textedit.h"
 
 struct lsaf_window {
     SDL_Window *window;
@@ -44,24 +27,8 @@ struct lsaf_window {
     lsaf_window_t *next;
 };
 
-typedef struct lsaf_history lsaf_history_t;
-typedef enum { EDIT_SINGLE, EDIT_TYPING, EDIT_BACKSPACE, EDIT_DELETE } edit_kind_t;
-void lsaf_history_break_group(lv_obj_t *field);
-void lsaf_history_event(lv_event_t *event);
-lsaf_history_t *lsaf_history_begin(lv_obj_t *field);
-void lsaf_history_end(lsaf_history_t *history, lv_obj_t *field, edit_kind_t kind);
-void lsaf_handles_update(lsaf_window_t *win);
-bool lsaf_handles_press(lsaf_window_t *win, lv_point_t point);
-void lsaf_handles_drag(lsaf_window_t *win, bool released);
-void lsaf_menu_open(lsaf_window_t *win, lv_obj_t *field, lv_point_t point, bool touch);
-void lsaf_menu_close(lsaf_window_t *win);
-void lsaf_textedit_context(lsaf_window_t *win, lv_obj_t *field, lv_point_t point, bool touch);
-void lsaf_textedit_press(lsaf_window_t *win, lv_obj_t *field);
-void lsaf_textedit_drag(lsaf_window_t *win);
+bool lsaf_sdl_clipboard_has_text(void);
 void lsaf_sdl_mouse_destroy(lsaf_window_t *win);
-void lsaf_textedit_enable(lv_obj_t *field);
-bool lsaf_textedit_key(lv_obj_t *field, const SDL_KeyboardEvent *key);
-bool lsaf_textedit_insert(lv_obj_t *field, const char *text, edit_kind_t kind);
 void lsaf_fonts_destroy(void);
 bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, int height);
 bool lsaf_sdl_mouse_create(lsaf_window_t *win);

@@ -26,10 +26,18 @@ into a CPU framebuffer. SDL3 presents it through a renderer that may use the GPU
 | `src/lsaf_window.c` | Window ownership, current context and deferred destruction |
 | `src/sdl_display.c` | Framebuffer, texture upload and presentation |
 | `src/sdl_mouse.c`, `src/sdl_keyboard.c` | Pointer input, keyboard navigation and focus |
-| `src/lsaf_textedit.c` | UTF-8 selections, clipboard commands and replacement |
+| `src/sdl_clipboard.c` | SDL clipboard availability, copy and paste |
+| `src/textedit/textedit.h` | Private editor interfaces and shared selection types |
+| `src/textedit/textedit.c` | Editing commands, filters, cut, deletion and replacement |
+| `src/textedit/selection.c` | Selection ranges, pointer gestures and touch handles |
+| `src/textedit/navigation.c` | Keyboard navigation and visual line boundaries |
+| `src/textedit/utf8.c` | UTF-8 traversal, character classes and word boundaries |
+| `src/textedit/history.c` | Per-field undo and redo |
+| `src/textedit/context_menu.c` | Desktop and touch editing menus |
 | `src/sdl_ime.c` | Composition preview, caret geometry and native text input |
 
-Keep application code independent of private driver headers. When adding a
+Desktop and Android share `mk/sources.mk` for C files in `src/` and
+`src/textedit/`. Keep application code independent of private driver headers. When adding a
 source file or sample, update the source lists, targets, dependency includes
 and cleanup rules in every applicable Makefile. Keep LVGL configuration flags
 consistent between the framework, LVGL and sample objects.

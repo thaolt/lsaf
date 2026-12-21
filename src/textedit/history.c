@@ -1,4 +1,4 @@
-#include "sdl_driver.h"
+#include "textedit.h"
 
 /* Independent, bounded histories for short UI text fields. Each edit keeps
  * both caret positions because selection can change between edits. */
