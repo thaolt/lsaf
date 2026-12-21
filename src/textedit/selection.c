@@ -109,29 +109,30 @@ static void cancel_deleted_drag(lv_event_t *event)
 
 void lsaf_textedit_press(lsaf_window_t *win, lv_obj_t *field)
 {
-    if (!lsaf_textedit_editable(field) || !lv_textarea_get_cursor_click_pos(field)) return;
     text_drag_t *drag = &win->drag;
+    if (!lsaf_textedit_editable(field)) return;
+    drag->cursor_click = lv_textarea_get_cursor_click_pos(field);
     lsaf_textedit_enable(field);
-    if (drag->touch) {
-        drag->selecting = true;
-        selection_t saved = lsaf_selection(field);
-        drag->first = saved.first;
-        drag->end = saved.end;
-        drag->origin = win->mouse_position;
-    }
-    if (drag->touch || lv_obj_get_group(field) != win->group) {
+    if (lv_obj_get_group(field) != win->group) {
         lv_textarea_clear_selection(field);
         return;
     }
 
-    /* Let the driver own the mouse gesture through release. Native touch
-     * selection and scrolling stay with LVGL. */
+    /* LVGL starts a selection on press. Keep its scroll handling active for
+     * fingers, but defer placing the caret until a tap has been confirmed. */
     lv_obj_add_event_cb(field, cancel_deleted_drag, LV_EVENT_DELETE, drag);
     drag->field = field;
     drag->origin = win->mouse_position;
+    lv_textarea_set_cursor_click_pos(field, false);
+    if (drag->touch) {
+        drag->tapped = false;
+        selection_t saved = lsaf_selection(field);
+        drag->first = saved.first;
+        drag->end = saved.end;
+        return;
+    }
     drag->scroll_dir = lv_obj_get_scroll_dir(field);
     lv_obj_set_scroll_dir(field, LV_DIR_NONE);
-    lv_textarea_set_cursor_click_pos(field, false);
     if (drag->shift) {
         drag->clicks = 1;
         drag->first = drag->end = lsaf_selection_anchor(lsaf_selection(field), lv_textarea_get_cursor_pos(field));
@@ -158,32 +159,16 @@ static lv_point_t scroll_drag(lv_obj_t *field, lv_point_t point)
 void lsaf_textedit_drag(lsaf_window_t *win)
 {
     text_drag_t *drag = &win->drag;
-    if (drag->selecting && win->mouse_state == LV_INDEV_STATE_RELEASED) {
-        drag->selecting = false;
-        lv_obj_t *focused = lv_group_get_focused(win->group);
-        if (!win->menu && !win->closing && lsaf_textedit_editable(focused)) {
-            /* LVGL's native touch path reports raw code-point offsets. */
-            selection_t range = lsaf_selection(focused);
-            uint32_t cursor = lv_textarea_get_cursor_pos(focused);
-            if (range.end) {
-                bool reverse = cursor < range.end;
-                lsaf_select_to(focused, reverse ? range.end : range.first,
-                               reverse ? range.first : range.end);
-                lsaf_menu_open(win, focused, drag->origin, true);
-            } else lsaf_select_to(focused, cursor, cursor);
-        }
-    }
-    /* Native touch selection runs through RELEASED. Keep the long-press
-     * selection in place until the finger lifts. */
-    if (win->holding_menu) {
-        lsaf_select_to(win->menu_field, drag->first, drag->end);
-        if (win->mouse_state == LV_INDEV_STATE_RELEASED) win->holding_menu = false;
-        return;
-    }
     lv_obj_t *field = drag->field;
     if (!field) return;
-    bool active = !win->closing && lv_group_get_focused(win->group) == field && lsaf_textedit_editable(field);
-    if (active) {
+    bool active = !win->closing && lsaf_textedit_editable(field);
+    bool focused = lv_group_get_focused(win->group) == field;
+    if (active && drag->touch) {
+        if (drag->tapped && drag->cursor_click && focused) {
+            uint32_t pos = hit(field, drag->origin);
+            lsaf_select_to(field, pos, pos);
+        }
+    } else if (active && focused && drag->cursor_click) {
         lv_point_t point = win->mouse_position;
         if (point.x != drag->origin.x || point.y != drag->origin.y)
             point = scroll_drag(field, point);
@@ -196,8 +181,8 @@ void lsaf_textedit_drag(lsaf_window_t *win)
     if (drag->field && (!active || win->mouse_state == LV_INDEV_STATE_RELEASED)) {
         lv_obj_remove_event_cb_with_user_data(field, cancel_deleted_drag, drag);
         drag->field = NULL;
-        lv_textarea_set_cursor_click_pos(field, true);
-        lv_obj_set_scroll_dir(field, drag->scroll_dir);
+        lv_textarea_set_cursor_click_pos(field, drag->cursor_click);
+        if (!drag->touch) lv_obj_set_scroll_dir(field, drag->scroll_dir);
     }
 }
 

@@ -17,7 +17,7 @@ struct lsaf_window {
     text_drag_t drag;
     lv_obj_t *menu;
     lv_obj_t *menu_field;
-    bool holding_menu, touch_menu;
+    bool touch_menu;
     text_handles_t handles;
     SDL_Cursor *text_cursor;
     lv_indev_t *keyboard;
@@ -43,6 +43,7 @@ void lsaf_sdl_mouse_process_event(lsaf_window_t *win, const SDL_Event *event);
 bool lsaf_sdl_keyboard_create(lsaf_window_t *win);
 void lsaf_sdl_keyboard_process_event(lsaf_window_t *win, const SDL_Event *event);
 void lsaf_sdl_keyboard_sync(void);
+void lsaf_sdl_ime_tap(lv_obj_t *field);
 void lsaf_sdl_ime_sync(SDL_Window *window, lv_obj_t *textarea);
 void lsaf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea);
 bool lsaf_sdl_ime_is_composing(SDL_Window *window);

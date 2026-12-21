@@ -18,7 +18,6 @@ static void menu_deleted(lv_event_t *event)
     win->handles = (text_handles_t){0};
     win->touch_menu = false;
     win->menu = NULL;
-    win->holding_menu = false;
     lv_obj_remove_event_cb_with_user_data(win->menu_field, field_event, win);
     win->menu_field = NULL;
 }
@@ -59,7 +58,7 @@ void lsaf_menu_open(lsaf_window_t *win, lv_obj_t *field, lv_point_t point, bool 
     if (lsaf_sdl_ime_is_composing(win->window)) lsaf_sdl_ime_cancel();
     lv_group_focus_obj(field);
     if (win->closing || lv_group_get_focused(win->group) != field) return;
-    /* Direct touch drags and Select all already established their range. */
+    /* Select all already established its range before reopening the toolbar. */
     if (!touch || win->mouse_state == LV_INDEV_STATE_PRESSED)
         lsaf_textedit_context(win, field, point, touch);
 
@@ -96,7 +95,6 @@ void lsaf_menu_open(lsaf_window_t *win, lv_obj_t *field, lv_point_t point, bool 
     win->menu = panel;
     win->menu_field = field;
     win->touch_menu = touch;
-    win->holding_menu = touch && win->mouse_state == LV_INDEV_STATE_PRESSED;
     lv_obj_add_event_cb(field, field_event, LV_EVENT_ALL, win);
     lv_obj_add_event_cb(panel, menu_deleted, LV_EVENT_DELETE, win);
     lv_obj_set_click_focusable(panel, false);

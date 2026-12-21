@@ -270,6 +270,8 @@ the edges of the current visual line.
 | Move to document start or end | Ctrl+Home/End | Cmd+Up/Down |
 | Move to line start or end | Home/End | Cmd+Left/Right |
 
+Click a field to focus it, then drag to select text. Holding the left mouse
+button and moving across another field leaves focus where it was.
 Double-click a word or triple-click a line, then drag to extend by whole
 words or lines. Shift+click extends from the current anchor. Drag beyond
 the field to scroll.
@@ -277,8 +279,9 @@ the field to scroll.
 Ordinary textareas get a **Cut, Copy, Paste, Select all** menu automatically.
 Right-click on desktop to keep the selection or place the caret when
 nothing is selected. On Android, long-press a word to select it and open
-the toolbar, or drag across text to select it. Move either blue handle to
-adjust the range. The toolbar hides while dragging and returns on release.
+the toolbar. Tap to focus a field and place the caret. A swipe can scroll
+without focusing a field, opening the keyboard or selecting text, even if
+it crosses another field. Move either blue handle to adjust the range. The toolbar hides while dragging and returns on release.
 Long-press inside a selection to keep it. Tap outside the menu
 or press Escape to dismiss it. Unavailable commands are hidden on touch
 screens and dimmed in the desktop menu.

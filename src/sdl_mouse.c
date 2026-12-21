@@ -8,6 +8,8 @@ static void read_mouse(lv_indev_t *indev, lv_indev_data_t *data)
     data->state = win->mouse_state;
 }
 
+static void read_pointer(lsaf_window_t *win);
+
 static void poll_mouse(lv_timer_t *timer)
 {
     lv_indev_t *mouse = lv_timer_get_user_data(timer);
@@ -16,7 +18,7 @@ static void poll_mouse(lv_timer_t *timer)
     lsaf_context_t previous = lsaf_enter_window(win);
     if (win->handles.dragging) lsaf_handles_drag(win, false);
     else {
-        lv_indev_read(mouse);
+        read_pointer(win);
         lsaf_textedit_drag(win);
         if (win->touch_menu) lsaf_handles_update(win);
     }
@@ -42,17 +44,59 @@ static lv_obj_t *object_at(lsaf_window_t *win, lv_point_t point)
     lv_obj_t *obj = lv_indev_search_obj(lv_display_get_layer_sys(win->display), &point);
     if (!obj) obj = lv_indev_search_obj(lv_display_get_layer_top(win->display), &point);
     if (!obj) obj = lv_indev_search_obj(lv_display_get_screen_active(win->display), &point);
+    if (!obj) obj = lv_indev_search_obj(lv_display_get_layer_bottom(win->display), &point);
     return obj;
+}
+
+static void target_deleted(lv_event_t *event)
+{
+    lv_obj_t **target = lv_event_get_user_data(event);
+    *target = NULL;
+}
+
+/* LVGL applies click focus on press and on entering an unlocked widget
+ * mid-drag, even when the new widget receives no PRESSED event. Suppress it
+ * only during that pointer read, including reads from the polling timer. */
+static void read_pointer(lsaf_window_t *win)
+{
+    lv_obj_t *target = NULL;
+    if (win->mouse_state == LV_INDEV_STATE_PRESSED) {
+        lv_obj_t *obj = object_at(win, win->mouse_position);
+        if (obj && lv_obj_has_class(obj, &lv_textarea_class) &&
+            lv_obj_get_group(obj) == win->group && lv_obj_is_click_focusable(obj) &&
+            lv_obj_add_event_cb(obj, target_deleted, LV_EVENT_DELETE, &target)) {
+            target = obj;
+            lv_obj_set_click_focusable(target, false);
+        }
+    }
+    lv_indev_read(win->mouse);
+    if (target) {
+        lv_obj_remove_event_cb_with_user_data(target, target_deleted, &target);
+        lv_obj_set_click_focusable(target, true);
+    }
+}
+
+static void confirm_click(lv_event_t *event)
+{
+    lsaf_window_t *win = lv_event_get_user_data(event);
+    text_drag_t *drag = &win->drag;
+    lv_obj_t *field = lv_event_get_param(event);
+    if (!drag->tap_pending || win->closing || !field || field != drag->field ||
+        !lv_obj_is_click_focusable(field) || object_at(win, win->mouse_position) != field) return;
+    lv_group_focus_obj(field);
+    if (!win->closing && drag->field == field && lv_group_get_focused(win->group) == field) {
+        drag->tapped = true;
+        if (drag->touch) lsaf_sdl_ime_tap(field);
+    }
 }
 
 static void long_press(lv_event_t *event)
 {
     lsaf_window_t *win = lv_event_get_user_data(event);
-    if (!win->drag.touch || win->menu || win->closing) return;
+    if (!win->drag.touch || !win->drag.tap_pending || win->menu || win->closing) return;
     lv_obj_t *field = lv_event_get_param(event);
-    if (field != lv_group_get_focused(win->group) ||
-        SDL_abs(win->mouse_position.x - win->drag.origin.x) > 10 ||
-        SDL_abs(win->mouse_position.y - win->drag.origin.y) > 10) return;
+    if (!field || field != win->drag.field || !win->drag.cursor_click) return;
+    win->drag.tap_pending = false;
     lsaf_menu_open(win, field, win->drag.origin, true);
 }
 
@@ -84,6 +128,7 @@ bool lsaf_sdl_mouse_create(lsaf_window_t *win)
     lv_indev_set_display(win->mouse, win->display);
     lv_indev_set_read_cb(win->mouse, read_mouse);
     lv_indev_add_event_cb(win->mouse, begin_selection, LV_EVENT_PRESSED, win);
+    lv_indev_add_event_cb(win->mouse, confirm_click, LV_EVENT_CLICKED, win);
     lv_indev_add_event_cb(win->mouse, long_press, LV_EVENT_LONG_PRESSED, win);
     lv_timer_set_cb(lv_indev_get_read_timer(win->mouse), poll_mouse);
     return true;
@@ -129,6 +174,10 @@ void lsaf_sdl_mouse_process_event(lsaf_window_t *win, const SDL_Event *event)
             }
             if (event->button.button != SDL_BUTTON_LEFT) return;
             if (event->button.down) {
+                lv_point_t point = {event->button.x, event->button.y};
+                lv_obj_t *origin = object_at(win, point);
+                win->drag.tap_pending = origin && lv_obj_has_class(origin, &lv_textarea_class) &&
+                                        lv_obj_is_click_focusable(origin);
                 win->drag.clicks = event->button.clicks;
                 win->drag.shift = SDL_GetModState() & SDL_KMOD_SHIFT;
                 win->drag.touch = event->button.which == SDL_TOUCH_MOUSEID;
@@ -142,12 +191,22 @@ void lsaf_sdl_mouse_process_event(lsaf_window_t *win, const SDL_Event *event)
             return;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             lsaf_menu_close(win);
-            win->drag.selecting = false;
+            win->drag.tap_pending = false;
             win->mouse_state = LV_INDEV_STATE_RELEASED;
             break;
         default:
             return;
     }
-    lv_indev_read(win->mouse);
+    /* Cancel before LVGL can deliver LONG_PRESSED on this motion. Once
+     * canceled, returning to the original point cannot revive the tap. */
+    text_drag_t *drag = &win->drag;
+    if (drag->field && drag->tap_pending) {
+        int32_t dx = win->mouse_position.x - drag->origin.x;
+        int32_t dy = win->mouse_position.y - drag->origin.y;
+        int32_t tolerance = drag->touch ? 10 : 4;
+        if (dx * dx + dy * dy > tolerance * tolerance) drag->tap_pending = false;
+    }
+    read_pointer(win);
     lsaf_textedit_drag(win);
+    if (win->mouse_state == LV_INDEV_STATE_RELEASED) drag->tap_pending = false;
 }

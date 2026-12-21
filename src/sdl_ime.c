@@ -262,6 +262,16 @@ void lsaf_sdl_ime_sync(SDL_Window *window, lv_obj_t *textarea)
     }
 }
 
+void lsaf_sdl_ime_tap(lv_obj_t *field)
+{
+#ifdef __ANDROID__
+    if (field && field == active_field && active_window && !SDL_ScreenKeyboardShown(active_window))
+        start_text_input(active_window);
+#else
+    (void)field;
+#endif
+}
+
 void lsaf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea)
 {
     if (!textarea || textarea != active_field) return;
@@ -269,12 +279,12 @@ void lsaf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea)
     SDL_Window *window = active_window;
 #ifdef __ANDROID__
     /* Android can dismiss the keyboard while the same LVGL field keeps focus. */
-    if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && !SDL_ScreenKeyboardShown(window)) {
+    if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && event->button.which != SDL_TOUCH_MOUSEID) {
         lv_area_t bounds;
         lv_obj_get_coords(textarea, &bounds);
         if (event->button.x >= bounds.x1 && event->button.x <= bounds.x2 &&
             event->button.y >= bounds.y1 && event->button.y <= bounds.y2) {
-            start_text_input(window);
+            lsaf_sdl_ime_tap(textarea);
         }
         return;
     }

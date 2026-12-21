@@ -17,7 +17,7 @@ typedef struct {
     uint32_t first, end;
     lv_dir_t scroll_dir;
     Uint8 clicks;
-    bool shift, touch, selecting;
+    bool shift, touch, tap_pending, tapped, cursor_click;
 } text_drag_t;
 
 typedef struct {

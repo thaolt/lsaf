@@ -253,6 +253,107 @@ static void drag_handle(lsaf_window_t *win, int side, uint32_t target)
     lv_obj_update_layout(win->menu);
 }
 
+static void finger(lsaf_window_t *win, SDL_EventType type, lv_point_t point)
+{
+    SDL_Event event;
+    SDL_zero(event);
+    event.type = type;
+    if (type == SDL_EVENT_MOUSE_MOTION) {
+        event.motion.which = SDL_TOUCH_MOUSEID;
+        event.motion.state = SDL_BUTTON_LMASK;
+        event.motion.x = point.x;
+        event.motion.y = point.y;
+    } else {
+        event.button.which = SDL_TOUCH_MOUSEID;
+        event.button.button = SDL_BUTTON_LEFT;
+        event.button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        event.button.x = point.x;
+        event.button.y = point.y;
+    }
+    lsaf_sdl_mouse_process_event(win, &event);
+    lsaf_sdl_keyboard_process_event(win, &event);
+}
+
+static void count_focus(lv_event_t *event)
+{
+    int *count = lv_event_get_user_data(event);
+    (*count)++;
+}
+
+static void pointer_focus(lsaf_window_t *win, lv_obj_t *first)
+{
+    lv_obj_t *second = lv_textarea_create(lv_screen_active());
+    lv_obj_set_pos(second, 0, 120);
+    lv_obj_set_size(second, 380, 70);
+    lv_textarea_set_text(second, "second field");
+    lv_obj_update_layout(second);
+    lv_point_t here = letter(second, 2);
+    lv_point_t across = letter(second, 9);
+    lv_point_t outside = {here.x, 105};
+    int focuses = 0;
+    lv_obj_add_event_cb(second, count_focus, LV_EVENT_FOCUSED, &focuses);
+    /* A held button may cross the field, or even enter the window with
+     * no local button-down. Neither is a click on the field. */
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_DOWN, outside);
+    pointer(win, SDL_EVENT_MOUSE_MOTION, here);
+    lv_timer_ready(lv_indev_get_read_timer(win->mouse));
+    lv_timer_handler();
+    assert(!focuses && lv_group_get_focused(win->group) == first);
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_UP, here);
+    pointer(win, SDL_EVENT_MOUSE_MOTION, here);
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_UP, here);
+    assert(!focuses && lv_group_get_focused(win->group) == first);
+
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_DOWN, here);
+    pointer(win, SDL_EVENT_MOUSE_MOTION, across);
+    pointer(win, SDL_EVENT_MOUSE_MOTION, here);
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_UP, here);
+    assert(!focuses && lv_group_get_focused(win->group) == first);
+    assert(lv_textarea_get_cursor_pos(second) == 12);
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_DOWN, here);
+    assert(!focuses);
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_UP, here);
+    assert(focuses == 1 && lv_group_get_focused(win->group) == second);
+    assert(lv_textarea_get_cursor_pos(second) == 2);
+    drag(win, second, 2, 9);
+    assert(lv_textarea_text_is_selected(second));
+    lv_group_focus_obj(first);
+    lv_textarea_set_cursor_pos(second, 12);
+    focuses = 0;
+
+    finger(win, SDL_EVENT_MOUSE_BUTTON_DOWN, here);
+    assert(lv_group_get_focused(win->group) == first);
+    finger(win, SDL_EVENT_MOUSE_MOTION, across);
+    finger(win, SDL_EVENT_MOUSE_BUTTON_UP, across);
+    assert(!focuses && lv_group_get_focused(win->group) == first);
+    assert(lv_textarea_get_cursor_pos(second) == 12);
+
+    finger(win, SDL_EVENT_MOUSE_BUTTON_DOWN, outside);
+    finger(win, SDL_EVENT_MOUSE_MOTION, here);
+    lv_timer_ready(lv_indev_get_read_timer(win->mouse));
+    lv_timer_handler();
+    finger(win, SDL_EVENT_MOUSE_BUTTON_UP, here);
+    assert(!focuses && lv_group_get_focused(win->group) == first);
+
+    finger(win, SDL_EVENT_MOUSE_BUTTON_DOWN, here);
+    assert(!focuses);
+    finger(win, SDL_EVENT_MOUSE_BUTTON_UP, here);
+    assert(focuses == 1 && lv_group_get_focused(win->group) == second);
+    assert(lv_textarea_get_cursor_pos(second) == 2);
+    lv_group_focus_obj(first);
+    finger(win, SDL_EVENT_MOUSE_BUTTON_DOWN, here);
+    SDL_Delay(550);
+    lv_timer_ready(lv_indev_get_read_timer(win->mouse));
+    lv_timer_handler();
+    finger(win, SDL_EVENT_MOUSE_BUTTON_UP, here);
+    assert(win->touch_menu && lv_group_get_focused(win->group) == second);
+    assert(lsaf_textedit_copy(second));
+    clipboard("second");
+    lsaf_menu_close(win);
+    lv_group_focus_obj(first);
+    lv_obj_delete(second);
+}
+
 static void context_menu(lsaf_window_t *win, lv_obj_t *field)
 {
     lv_textarea_set_text(field, "Đá chào thế giới");
@@ -293,12 +394,12 @@ static void context_menu(lsaf_window_t *win, lv_obj_t *field)
     SDL_Delay(550);
     lv_timer_ready(lv_indev_get_read_timer(win->mouse));
     lv_timer_handler();
-    assert(win->holding_menu && win->menu);
+    assert(win->touch_menu && win->menu);
     assert(lv_obj_is_hidden(lv_obj_get_child(win->menu, 2)));
     touch.type = SDL_EVENT_MOUSE_BUTTON_UP;
     touch.button.down = false;
     lsaf_sdl_mouse_process_event(win, &touch);
-    assert(win->menu && !win->holding_menu);
+    assert(win->menu && !win->drag.field);
     drag_handle(win, 1, 11);
     assert(lsaf_textedit_copy(field));
     clipboard("chào thế");
@@ -314,15 +415,39 @@ static void context_menu(lsaf_window_t *win, lv_obj_t *field)
     choose(win, 1);
     clipboard("chào");
     assert(!win->handles.dot[0] && !win->handles.dot[1]);
+    lv_textarea_clear_selection(field);
 
     touch.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
     touch.button.down = true;
     touch.button.x = letter(field, 3).x;
     lsaf_sdl_mouse_process_event(win, &touch);
     pointer(win, SDL_EVENT_MOUSE_MOTION, letter(field, 7));
+    assert(!lv_textarea_text_is_selected(field));
+    pointer(win, SDL_EVENT_MOUSE_MOTION, letter(field, 3));
+    SDL_Delay(550);
+    lv_timer_ready(lv_indev_get_read_timer(win->mouse));
+    lv_timer_handler();
     touch.type = SDL_EVENT_MOUSE_BUTTON_UP;
     touch.button.down = false;
-    touch.button.x = letter(field, 7).x;
+    lsaf_sdl_mouse_process_event(win, &touch);
+    assert(!win->menu && !lv_textarea_text_is_selected(field));
+
+    touch.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    touch.button.down = true;
+    lsaf_sdl_mouse_process_event(win, &touch);
+    touch.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    touch.button.down = false;
+    lsaf_sdl_mouse_process_event(win, &touch);
+    assert(lv_textarea_get_cursor_pos(field) == 3 && !win->menu);
+
+    touch.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    touch.button.down = true;
+    lsaf_sdl_mouse_process_event(win, &touch);
+    SDL_Delay(550);
+    lv_timer_ready(lv_indev_get_read_timer(win->mouse));
+    lv_timer_handler();
+    touch.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    touch.button.down = false;
     lsaf_sdl_mouse_process_event(win, &touch);
     assert(win->touch_menu && win->handles.dot[0] && win->handles.dot[1]);
     lv_area_t area;
@@ -350,6 +475,31 @@ static void context_menu(lsaf_window_t *win, lv_obj_t *field)
     context_click(win, field, 1);
     drag(win, field, 0, 0);
     assert(!win->menu);
+
+    lv_textarea_set_text(field, "one\ntwo\nthree\nfour\nfive\nsix\nseven");
+    lv_textarea_set_cursor_pos(field, 0);
+    lv_obj_update_layout(field);
+    lv_obj_scroll_to_y(field, 0, LV_ANIM_OFF);
+    point = letter(field, 9);
+    touch.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    touch.button.down = true;
+    touch.button.x = point.x;
+    touch.button.y = point.y;
+    lsaf_sdl_mouse_process_event(win, &touch);
+    for (int i = 0; i < 5; i++) {
+        point.y -= 8;
+        pointer(win, SDL_EVENT_MOUSE_MOTION, point);
+        assert(!lv_textarea_text_is_selected(field));
+    }
+    touch.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    touch.button.down = false;
+    touch.button.y = point.y;
+    lsaf_sdl_mouse_process_event(win, &touch);
+    assert(!win->menu && !lv_textarea_text_is_selected(field));
+    assert(lv_textarea_get_cursor_pos(field) == 0);
+    assert(lv_obj_get_scroll_y(field) > 0);
+    lv_obj_stop_scroll_anim(field);
+    lv_obj_scroll_to_y(field, 0, LV_ANIM_OFF);
 }
 
 static void grapheme_checks(lsaf_window_t *win, lv_obj_t *field)
@@ -505,6 +655,7 @@ int main(void)
     lv_textarea_set_text(field, "Đá chào thế giới");
     lv_group_focus_obj(field);
     lsaf_sdl_ime_sync(win->window, field);
+    pointer_focus(win, field);
     drag(win, field, 3, 7);
     key(win, SDLK_C, SHORTCUT);
     clipboard("chào");
