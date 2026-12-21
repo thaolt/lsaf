@@ -291,6 +291,18 @@ word. Languages requiring dictionary-based word breaks may select larger runs.
 | Copy | Ctrl+C | Cmd+C | `lsaf_textedit_copy(field)` |
 | Cut | Ctrl+X | Cmd+X | `lsaf_textedit_cut(field)` |
 | Paste | Ctrl+V | Cmd+V | `lsaf_textedit_paste(field)` |
+| Undo | Ctrl+Z | Cmd+Z | `lsaf_textedit_undo(field)` |
+| Redo | Ctrl+Y or Ctrl+Shift+Z | Cmd+Shift+Z | `lsaf_textedit_redo(field)` |
+
+Undo restores the text, caret and selection for the focused field. Consecutive
+typing or deletion within 800 ms groups into one step. Cut, paste and IME
+commits with a composition preview are separate steps. A new edit clears redo.
+Use `lsaf_textedit_can_undo(field)` and `lsaf_textedit_can_redo(field)` to
+enable toolbar buttons, as shown in `textedit_sample`.
+
+History lives in memory for the lifetime of each field, up to 32 edits and
+256 KiB of UTF-8 snapshots. A single edit over that budget clears history.
+Password fields skip history. Setting text directly through LVGL resets it.
 
 The clipboard functions return a boolean. Password fields block copy and cut.
 Pasting into a single-line field removes line breaks. Multiline fields use LF.

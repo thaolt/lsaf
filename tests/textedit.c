@@ -285,6 +285,77 @@ static void context_menu(lsaf_window_t *win, lv_obj_t *field)
     assert(!win->menu);
 }
 
+static void history_checks(lsaf_window_t *win, lv_obj_t *field)
+{
+    lv_textarea_set_text(field, "");
+    lsaf_sdl_ime_sync(win->window, field);
+    assert(!lsaf_textedit_can_undo(field));
+    lv_textarea_set_text(field, "chào");
+    lsaf_textedit_select_all(field);
+    input(win, false, "h");
+    input(win, false, "i");
+    assert(lsaf_textedit_undo(field));
+    assert(!strcmp(lv_textarea_get_text(field), "chào") && lv_textarea_text_is_selected(field));
+    assert(lsaf_textedit_redo(field));
+    assert(!strcmp(lv_textarea_get_text(field), "hi"));
+    lv_textarea_set_text(field, "");
+    input(win, false, "a");
+    input(win, false, "b");
+    input(win, false, "đ");
+    key(win, SDLK_Z, SHORTCUT);
+    assert(!*lv_textarea_get_text(field));
+    assert(lsaf_textedit_can_redo(field));
+    key(win, SDLK_Y, SHORTCUT);
+    assert(!strcmp(lv_textarea_get_text(field), "abđ"));
+    key(win, SDLK_BACKSPACE, 0);
+    key(win, SDLK_BACKSPACE, 0);
+    assert(!strcmp(lv_textarea_get_text(field), "a"));
+    assert(lsaf_textedit_undo(field));
+    assert(!strcmp(lv_textarea_get_text(field), "abđ"));
+    assert(lv_textarea_get_cursor_pos(field) == 3);
+    key(win, SDLK_LEFT, SDL_KMOD_SHIFT);
+    input(win, true, "Viê");
+    input(win, false, "Việt");
+    assert(!strcmp(lv_textarea_get_text(field), "abViệt"));
+    assert(!lsaf_textedit_can_redo(field));
+    key(win, SDLK_Z, SHORTCUT);
+    assert(lv_textarea_get_cursor_pos(field) == 2);
+    assert(lsaf_textedit_copy(field));
+    clipboard("đ");
+    key(win, SDLK_Z, SHORTCUT | SDL_KMOD_SHIFT);
+    assert(!strcmp(lv_textarea_get_text(field), "abViệt"));
+    assert(!lv_textarea_text_is_selected(field));
+    key(win, SDLK_RETURN, 0);
+    assert(!strcmp(lv_textarea_get_text(field), "abViệt\n"));
+    assert(lsaf_textedit_undo(field));
+    assert(!strcmp(lv_textarea_get_text(field), "abViệt"));
+    lsaf_textedit_select_all(field);
+    assert(lsaf_textedit_cut(field));
+    assert(lsaf_textedit_undo(field));
+    assert(lv_textarea_text_is_selected(field));
+    assert(SDL_SetClipboardText("new"));
+    assert(lsaf_textedit_paste(field));
+    assert(lsaf_textedit_undo(field));
+    assert(!strcmp(lv_textarea_get_text(field), "abViệt"));
+    assert(lsaf_textedit_redo(field));
+    assert(!strcmp(lv_textarea_get_text(field), "new"));
+    lv_obj_t *other = lv_textarea_create(lv_screen_active());
+    lv_group_focus_obj(other);
+    assert(!lsaf_textedit_can_undo(other));
+    assert(lsaf_textedit_paste(other));
+    assert(lsaf_textedit_undo(other));
+    assert(!*lv_textarea_get_text(other));
+    assert(!strcmp(lv_textarea_get_text(field), "new"));
+    lv_obj_delete(other);
+    lv_group_focus_obj(field);
+    lv_textarea_set_text(field, "reset");
+    assert(!lsaf_textedit_can_undo(field) && !lsaf_textedit_can_redo(field));
+    for (int i = 0; i < 36; i++) assert(lsaf_textedit_paste(field));
+    for (int i = 0; i < 32; i++) assert(lsaf_textedit_undo(field));
+    assert(!lsaf_textedit_undo(field));
+    assert(!strcmp(lv_textarea_get_text(field), "resetnewnewnewnew"));
+}
+
 static void reject_bang(lv_event_t *event)
 {
     if (!strcmp(lv_event_get_param(event), "!"))
@@ -333,6 +404,7 @@ int main(void)
     navigation(win, field);
     gestures(win, field);
     context_menu(win, field);
+    history_checks(win, field);
     assert(SDL_SetClipboardText("a\r\nb\rc"));
     lv_textarea_set_text(field, "old");
     lv_obj_add_event_cb(field, reject_bang, LV_EVENT_INSERT, NULL);
@@ -369,6 +441,7 @@ int main(void)
     assert(!strcmp(lv_textarea_get_text(password), "secret"));
     key(win, SDLK_V, SHORTCUT);
     assert(!strcmp(lv_textarea_get_text(password), "đ1cab"));
+    assert(!lsaf_textedit_can_undo(password) && !lsaf_textedit_undo(password));
     lv_obj_add_state(password, LV_STATE_DISABLED);
     assert(!lsaf_textedit_paste(password));
 

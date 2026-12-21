@@ -286,8 +286,11 @@ void lsaf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea)
         update_preedit(&event->edit);
         update_input_area(window);
     } else if (event->type == SDL_EVENT_TEXT_INPUT && event->text.windowID == window_id) {
+        const char *text = event->text.text;
+        bool typing = !composing && text && SDL_utf8strlen(text) == 1 &&
+                      *text != '\n' && *text != '\r';
         clear_preedit();
-        lsaf_textedit_insert(textarea, event->text.text);
+        lsaf_textedit_insert(textarea, text, typing ? EDIT_TYPING : EDIT_SINGLE);
     }
 }
 

@@ -76,13 +76,21 @@ bool lsaf_textedit_copy(lv_obj_t *field)
     return ok;
 }
 
+static bool has_app_handlers(lv_obj_t *field)
+{
+    for (uint32_t i = 0; i < lv_obj_get_event_count(field); i++) {
+        lv_event_cb_t cb = lv_event_dsc_get_cb(lv_obj_get_event_dsc(field, i));
+        if (cb != clear_on_blur && cb != lsaf_history_event) return true;
+    }
+    return false;
+}
+
 static bool erase(lv_obj_t *field, selection_t range)
 {
     /* Plain fields can delete a whole range in one layout pass. Keep the
      * normal LVGL editing path for app callbacks and constrained fields. */
     if (!lv_textarea_get_password_mode(field) && !lv_textarea_get_max_length(field) &&
-        !lv_textarea_get_accepted_chars(field) && lv_obj_get_event_count(field) == 1 &&
-        lv_event_dsc_get_cb(lv_obj_get_event_dsc(field, 0)) == clear_on_blur) {
+        !lv_textarea_get_accepted_chars(field) && !has_app_handlers(field)) {
         const char *text = lv_textarea_get_text(field);
         const char *start = advance(text, range.first);
         const char *end = advance(start, range.end - range.first);
@@ -114,7 +122,10 @@ bool lsaf_textedit_cut(lv_obj_t *field)
 {
     if (!lsaf_textedit_copy(field)) return false;
     selection_t range = selection(field);
-    return range.end && erase(field, range);
+    lsaf_history_t *h = lsaf_history_begin(field);
+    bool ok = range.end && erase(field, range);
+    lsaf_history_end(h, field, EDIT_SINGLE);
+    return ok;
 }
 
 /* Collapse CRLF, drop line breaks in one-line fields, and reject an empty
@@ -150,7 +161,7 @@ static char *prepare(lv_obj_t *field, const char *text)
     return buf;
 }
 
-bool lsaf_textedit_insert(lv_obj_t *field, const char *text)
+static bool insert(lv_obj_t *field, const char *text)
 {
     if (!editable(field) || !text || !*text) return false;
     selection_t range = selection(field);
@@ -165,7 +176,7 @@ bool lsaf_textedit_insert(lv_obj_t *field, const char *text)
      * Keep a transient snapshot only for selected fields with app handlers. */
     char *original = NULL;
     uint32_t cursor = lv_textarea_get_cursor_pos(field);
-    if (range.end && lv_obj_get_event_count(field) > 1) {
+    if (range.end && has_app_handlers(field)) {
         original = SDL_strdup(lv_textarea_get_text(field));
         if (!original) {
             SDL_free(buf);
@@ -192,11 +203,19 @@ bool lsaf_textedit_insert(lv_obj_t *field, const char *text)
     return ok;
 }
 
+bool lsaf_textedit_insert(lv_obj_t *field, const char *text, edit_kind_t kind)
+{
+    lsaf_history_t *h = lsaf_history_begin(field);
+    bool ok = insert(field, text);
+    lsaf_history_end(h, field, kind);
+    return ok;
+}
+
 bool lsaf_textedit_paste(lv_obj_t *field)
 {
     if (!editable(field)) return false;
     char *text = SDL_GetClipboardText();
-    bool ok = lsaf_textedit_insert(field, text);
+    bool ok = lsaf_textedit_insert(field, text, EDIT_SINGLE);
     SDL_free(text);
     return ok;
 }
@@ -340,6 +359,7 @@ static bool navigate(lv_obj_t *field, const SDL_KeyboardEvent *key, selection_t 
             break;
         default: return false;
     }
+    lsaf_history_break_group(field);
     select_to(field, extend ? anchor : dest, dest);
     return true;
 }
@@ -353,6 +373,11 @@ bool lsaf_textedit_key(lv_obj_t *field, const SDL_KeyboardEvent *key)
 #endif
     if ((key->mod & shortcut) && !(key->mod & (SDL_KMOD_ALT | SDL_KMOD_MODE))) {
         switch (key->key) {
+            case SDLK_Z:
+                if (key->mod & SDL_KMOD_SHIFT) lsaf_textedit_redo(field);
+                else lsaf_textedit_undo(field);
+                return true;
+            case SDLK_Y: lsaf_textedit_redo(field); return true;
             case SDLK_A: lsaf_textedit_select_all(field); return true;
             case SDLK_C: lsaf_textedit_copy(field); return true;
             case SDLK_X: lsaf_textedit_cut(field); return true;
@@ -375,7 +400,7 @@ bool lsaf_textedit_key(lv_obj_t *field, const SDL_KeyboardEvent *key)
         case SDLK_RETURN:
         case SDLK_KP_ENTER:
             if (lv_textarea_get_one_line(field)) break;
-            lsaf_textedit_insert(field, "\n");
+            insert(field, "\n");
             return true;
         default: break;
     }

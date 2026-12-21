@@ -109,7 +109,15 @@ void lsaf_sdl_keyboard_process_event(lsaf_window_t *win, const SDL_Event *event)
             return;
         }
         lv_obj_t *field = focused_textarea(win);
-        if (field && lsaf_textedit_key(field, &event->key)) return;
+        SDL_Keycode code = event->key.key;
+        bool deletion = code == SDLK_BACKSPACE || code == SDLK_DELETE;
+        bool newline = field && (code == SDLK_RETURN || code == SDLK_KP_ENTER) &&
+                       !lv_textarea_get_one_line(field);
+        lsaf_history_t *h = field && (deletion || newline) ? lsaf_history_begin(field) : NULL;
+        if (field && lsaf_textedit_key(field, &event->key)) {
+            lsaf_history_end(h, field, EDIT_SINGLE);
+            return;
+        }
         win->key = map_key(&event->key, field != NULL);
         if (win->key) {
             win->key_state = LV_INDEV_STATE_PRESSED;
@@ -117,5 +125,7 @@ void lsaf_sdl_keyboard_process_event(lsaf_window_t *win, const SDL_Event *event)
             win->key_state = LV_INDEV_STATE_RELEASED;
             if (!win->closing) lv_indev_read(win->keyboard);
         }
+        lsaf_history_end(h, field, newline ? EDIT_SINGLE :
+                         code == SDLK_BACKSPACE ? EDIT_BACKSPACE : EDIT_DELETE);
     }
 }

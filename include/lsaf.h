@@ -37,6 +37,13 @@ bool lsaf_textedit_copy(lv_obj_t *field);
 bool lsaf_textedit_cut(lv_obj_t *field);
 bool lsaf_textedit_paste(lv_obj_t *field);
 
+/* Per-field edit history. Passwords and disabled fields are excluded.
+ * Direct application changes to the textarea reset the history. */
+bool lsaf_textedit_can_undo(lv_obj_t *field);
+bool lsaf_textedit_can_redo(lv_obj_t *field);
+bool lsaf_textedit_undo(lv_obj_t *field);
+bool lsaf_textedit_redo(lv_obj_t *field);
+
 /* Stops lsaf_run(). Safe to call from LVGL callbacks. */
 void lsaf_quit(void);
 

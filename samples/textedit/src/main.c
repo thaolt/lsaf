@@ -1,6 +1,7 @@
 #include "lsaf.h"
 
 static lv_obj_t *status;
+static lv_obj_t *undo_button, *redo_button;
 static lv_obj_t *fields[4];
 static const char *names[] = {"Single line", "Vietnamese", "Password", "Multiline"};
 
@@ -37,6 +38,8 @@ static void command(lv_event_t *event)
         case 1: lsaf_textedit_copy(obj); break;
         case 2: lsaf_textedit_cut(obj); break;
         case 3: lsaf_textedit_paste(obj); break;
+        case 4: lsaf_textedit_undo(obj); break;
+        case 5: lsaf_textedit_redo(obj); break;
     }
 }
 
@@ -44,6 +47,8 @@ static void update_status(lv_timer_t *timer)
 {
     (void)timer;
     lv_obj_t *obj = lv_group_get_focused(lv_group_get_default());
+    lv_obj_set_state(undo_button, LV_STATE_DISABLED, !lsaf_textedit_can_undo(obj));
+    lv_obj_set_state(redo_button, LV_STATE_DISABLED, !lsaf_textedit_can_redo(obj));
     for (int i = 0; i < 4; i++) {
         if (fields[i] != obj) continue;
         lv_obj_t *text = lv_textarea_get_label(obj);
@@ -72,13 +77,19 @@ int main(int argc, char **argv)
     fields[2] = field(2, 246, "");
     fields[3] = field(3, 337, "Drag across multiple lines.\nTiếng Việt có dấu.\nTry copying into another app.");
 
-    const char *actions[] = {"Select all", "Copy", "Cut", "Paste"};
-    for (uintptr_t i = 0; i < 4; i++) {
+    const char *actions[] = {"Select all", "Copy", "Cut", "Paste", "Undo", "Redo"};
+    for (uintptr_t i = 0; i < 6; i++) {
         lv_obj_t *button = lv_button_create(lv_screen_active());
         lv_group_remove_obj(button);
         lv_obj_set_click_focusable(button, false);
         lv_obj_set_size(button, 88, 42);
-        lv_obj_set_pos(button, 22 + i * 96, 502);
+        if (i < 4) lv_obj_set_pos(button, 22 + i * 96, 502);
+        else {
+            lv_obj_set_pos(button, 214 + (i - 4) * 96, 10);
+            lv_obj_add_state(button, LV_STATE_DISABLED);
+            if (i == 4) undo_button = button;
+            else redo_button = button;
+        }
         lv_obj_set_style_bg_color(button, lv_color_hex(0x126961), 0);
         lv_obj_t *caption = lv_label_create(button);
         lv_label_set_text(caption, actions[i]);
