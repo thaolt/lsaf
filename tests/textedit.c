@@ -219,6 +219,40 @@ static void choose(lsaf_window_t *win, int index)
     assert(!win->menu);
 }
 
+static void drag_handle(lsaf_window_t *win, int side, uint32_t target)
+{
+    assert(win->handles.dot[side]);
+    lv_obj_update_layout(win->menu);
+    lv_area_t area;
+    lv_obj_get_coords(win->handles.dot[side], &area);
+    SDL_Event touch;
+    SDL_zero(touch);
+    touch.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    touch.button.down = true;
+    touch.button.which = SDL_TOUCH_MOUSEID;
+    touch.button.button = SDL_BUTTON_LEFT;
+    touch.button.x = (area.x1 + area.x2) / 2;
+    touch.button.y = (area.y1 + area.y2) / 2;
+    lsaf_sdl_mouse_process_event(win, &touch);
+    assert(win->handles.dragging && lv_obj_is_hidden(win->menu));
+    lv_point_t end = letter(win->menu_field, target);
+    touch.button.x = end.x - win->handles.offset.x;
+    touch.button.y = end.y - win->handles.offset.y;
+    SDL_Event move;
+    SDL_zero(move);
+    move.type = SDL_EVENT_MOUSE_MOTION;
+    move.motion.which = SDL_TOUCH_MOUSEID;
+    move.motion.state = SDL_BUTTON_LMASK;
+    move.motion.x = touch.button.x;
+    move.motion.y = touch.button.y;
+    lsaf_sdl_mouse_process_event(win, &move);
+    touch.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    touch.button.down = false;
+    lsaf_sdl_mouse_process_event(win, &touch);
+    assert(!win->handles.dragging && win->menu && !lv_obj_is_hidden(win->menu));
+    lv_obj_update_layout(win->menu);
+}
+
 static void context_menu(lsaf_window_t *win, lv_obj_t *field)
 {
     lv_textarea_set_text(field, "Đá chào thế giới");
@@ -265,9 +299,42 @@ static void context_menu(lsaf_window_t *win, lv_obj_t *field)
     touch.button.down = false;
     lsaf_sdl_mouse_process_event(win, &touch);
     assert(win->menu && !win->holding_menu);
+    drag_handle(win, 1, 11);
+    assert(lsaf_textedit_copy(field));
+    clipboard("chào thế");
+    drag_handle(win, 0, 0);
+    assert(lsaf_textedit_copy(field));
+    clipboard("Đá chào thế");
+    drag_handle(win, 0, 16);
+    assert(lsaf_textedit_copy(field));
+    clipboard(" giới");
+    drag_handle(win, 1, 3);
+    drag_handle(win, 1, 7);
     assert(SDL_SetClipboardText("before"));
     choose(win, 1);
     clipboard("chào");
+    assert(!win->handles.dot[0] && !win->handles.dot[1]);
+
+    touch.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    touch.button.down = true;
+    touch.button.x = letter(field, 3).x;
+    lsaf_sdl_mouse_process_event(win, &touch);
+    pointer(win, SDL_EVENT_MOUSE_MOTION, letter(field, 7));
+    touch.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    touch.button.down = false;
+    touch.button.x = letter(field, 7).x;
+    lsaf_sdl_mouse_process_event(win, &touch);
+    assert(win->touch_menu && win->handles.dot[0] && win->handles.dot[1]);
+    lv_area_t area;
+    lv_obj_get_coords(lv_obj_get_child(win->menu, 3), &area);
+    lv_point_t all = {(area.x1 + area.x2) / 2, (area.y1 + area.y2) / 2};
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_DOWN, all);
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_UP, all);
+    assert(win->touch_menu && win->handles.dot[0] && win->handles.dot[1]);
+    assert(lsaf_textedit_copy(field));
+    clipboard("Đá chào thế giới");
+    key(win, SDLK_RIGHT, 0);
+    assert(!win->menu && !win->handles.dot[0] && !win->handles.dot[1]);
 
     lv_obj_t *secret = lv_textarea_create(lv_screen_active());
     lv_textarea_set_password_mode(secret, true);

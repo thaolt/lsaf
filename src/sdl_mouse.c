@@ -14,8 +14,12 @@ static void poll_mouse(lv_timer_t *timer)
     lsaf_window_t *win = lv_indev_get_user_data(mouse);
     if (win->closing) return;
     lsaf_context_t previous = lsaf_enter_window(win);
-    lv_indev_read(mouse);
-    lsaf_textedit_drag(win);
+    if (win->handles.dragging) lsaf_handles_drag(win, false);
+    else {
+        lv_indev_read(mouse);
+        lsaf_textedit_drag(win);
+        if (win->touch_menu) lsaf_handles_update(win);
+    }
     lsaf_leave_window(win, previous);
 }
 
@@ -91,13 +95,26 @@ void lsaf_sdl_mouse_process_event(lsaf_window_t *win, const SDL_Event *event)
         case SDL_EVENT_MOUSE_MOTION:
             win->mouse_position.x = (int32_t)event->motion.x;
             win->mouse_position.y = (int32_t)event->motion.y;
+            if (win->handles.dragging) {
+                lsaf_handles_drag(win, false);
+                return;
+            }
             if (event->motion.which != SDL_TOUCH_MOUSEID) hover(win);
             win->mouse_state = (event->motion.state & SDL_BUTTON_LMASK) ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
+            if (win->handles.dragging && event->button.button == SDL_BUTTON_LEFT) {
+                if (!event->button.down) {
+                    win->mouse_position = (lv_point_t){event->button.x, event->button.y};
+                    lsaf_handles_drag(win, true);
+                }
+                return;
+            }
             if (event->button.down) {
                 lv_point_t point = {(int32_t)event->button.x, (int32_t)event->button.y};
+                if (win->touch_menu && event->button.button == SDL_BUTTON_LEFT &&
+                    event->button.which == SDL_TOUCH_MOUSEID && lsaf_handles_press(win, point)) return;
                 if (win->menu) {
                     lv_area_t area;
                     lv_obj_get_coords(win->menu, &area);
@@ -125,6 +142,7 @@ void lsaf_sdl_mouse_process_event(lsaf_window_t *win, const SDL_Event *event)
             return;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             lsaf_menu_close(win);
+            win->drag.selecting = false;
             win->mouse_state = LV_INDEV_STATE_RELEASED;
             break;
         default:

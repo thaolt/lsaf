@@ -10,8 +10,15 @@ typedef struct {
     uint32_t first, end;
     lv_dir_t scroll_dir;
     Uint8 clicks;
-    bool shift, touch;
+    bool shift, touch, selecting;
 } text_drag_t;
+
+typedef struct {
+    lv_obj_t *dot[2];
+    lv_point_t caret[2], offset;
+    uint32_t anchor;
+    bool dragging;
+} text_handles_t;
 
 struct lsaf_window {
     SDL_Window *window;
@@ -27,7 +34,8 @@ struct lsaf_window {
     text_drag_t drag;
     lv_obj_t *menu;
     lv_obj_t *menu_field;
-    bool holding_menu;
+    bool holding_menu, touch_menu;
+    text_handles_t handles;
     SDL_Cursor *text_cursor;
     lv_indev_t *keyboard;
     uint32_t key;
@@ -42,6 +50,9 @@ void lsaf_history_break_group(lv_obj_t *field);
 void lsaf_history_event(lv_event_t *event);
 lsaf_history_t *lsaf_history_begin(lv_obj_t *field);
 void lsaf_history_end(lsaf_history_t *history, lv_obj_t *field, edit_kind_t kind);
+void lsaf_handles_update(lsaf_window_t *win);
+bool lsaf_handles_press(lsaf_window_t *win, lv_point_t point);
+void lsaf_handles_drag(lsaf_window_t *win, bool released);
 void lsaf_menu_open(lsaf_window_t *win, lv_obj_t *field, lv_point_t point, bool touch);
 void lsaf_menu_close(lsaf_window_t *win);
 void lsaf_textedit_context(lsaf_window_t *win, lv_obj_t *field, lv_point_t point, bool touch);

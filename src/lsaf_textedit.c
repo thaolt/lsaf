@@ -464,6 +464,7 @@ void lsaf_textedit_press(lsaf_window_t *win, lv_obj_t *field)
     text_drag_t *drag = &win->drag;
     lsaf_textedit_enable(field);
     if (drag->touch) {
+        drag->selecting = true;
         selection_t saved = selection(field);
         drag->first = saved.first;
         drag->end = saved.end;
@@ -508,6 +509,12 @@ static lv_point_t scroll_drag(lv_obj_t *field, lv_point_t point)
 void lsaf_textedit_drag(lsaf_window_t *win)
 {
     text_drag_t *drag = &win->drag;
+    if (drag->selecting && win->mouse_state == LV_INDEV_STATE_RELEASED) {
+        drag->selecting = false;
+        lv_obj_t *focused = lv_group_get_focused(win->group);
+        if (!win->menu && !win->closing && editable(focused) && selection(focused).end)
+            lsaf_menu_open(win, focused, drag->origin, true);
+    }
     /* Native touch selection runs through RELEASED. Keep the long-press
      * selection in place until the finger lifts. */
     if (win->holding_menu) {
@@ -534,4 +541,121 @@ void lsaf_textedit_drag(lsaf_window_t *win)
         lv_textarea_set_cursor_click_pos(field, true);
         lv_obj_set_scroll_dir(field, drag->scroll_dir);
     }
+}
+
+/* Touch handles live on the same display as the menu. Their visual centers
+ * are offset outwards so even a single selected glyph has two distinct grips. */
+enum { GRIP = 18, HIT_RADIUS = 22 };
+
+static lv_obj_t *create_grip(lsaf_window_t *win, int side)
+{
+    lv_obj_t *dot = lv_obj_create(lv_display_get_layer_top(win->display));
+    lv_obj_remove_style_all(dot);
+    lv_obj_set_clickable(dot, false);
+    lv_obj_set_scrollable(dot, false);
+    lv_obj_set_size(dot, GRIP, GRIP);
+    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(dot, lv_color_hex(0x1677dd), 0);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+    lv_obj_t *corner = lv_obj_create(dot);
+    lv_obj_remove_style_all(corner);
+    lv_obj_set_clickable(corner, false);
+    lv_obj_set_scrollable(corner, false);
+    lv_obj_set_size(corner, GRIP / 2, GRIP / 2);
+    lv_obj_set_style_bg_color(corner, lv_color_hex(0x1677dd), 0);
+    lv_obj_set_style_bg_opa(corner, LV_OPA_COVER, 0);
+    lv_obj_align(corner, side ? LV_ALIGN_TOP_LEFT : LV_ALIGN_TOP_RIGHT, 0, 0);
+    return dot;
+}
+
+void lsaf_handles_update(lsaf_window_t *win)
+{
+    lv_obj_t *field = win->menu_field;
+    if (!win->touch_menu || !field) return;
+    if (!editable(field) || !lv_obj_is_visible(field) || lv_group_get_focused(win->group) != field) {
+        lsaf_menu_close(win);
+        return;
+    }
+    selection_t range = selection(field);
+    if (!range.end) {
+        if (win->handles.dot[0]) lsaf_menu_close(win);
+        return;
+    }
+    text_handles_t *handles = &win->handles;
+    lv_obj_t *label = lv_textarea_get_label(field);
+    lv_area_t bounds, coords;
+    lv_obj_get_coords(field, &bounds);
+    lv_obj_get_coords(label, &coords);
+    int32_t line = lv_font_get_line_height(lv_obj_get_style_text_font(label, LV_PART_MAIN));
+    int32_t width = lv_display_get_horizontal_resolution(win->display);
+    int32_t height = lv_display_get_vertical_resolution(win->display);
+    for (int i = 0; i < 2; i++) {
+        if (!handles->dot[i]) handles->dot[i] = create_grip(win, i);
+        lv_obj_t *dot = handles->dot[i];
+        lv_point_t p;
+        lv_label_get_letter_pos(label, i ? range.end : range.first, &p);
+        p.x += coords.x1;
+        p.y += coords.y1 + line / 2;
+        handles->caret[i] = p;
+        bool outside = p.x < bounds.x1 || p.x > bounds.x2 || p.y < bounds.y1 || p.y > bounds.y2;
+        lv_obj_set_hidden(dot, outside);
+        if (!outside) {
+            int32_t x = SDL_clamp(p.x - (i ? 0 : GRIP), 0, width - GRIP);
+            int32_t y = SDL_clamp(p.y + line / 2, 0, height - GRIP);
+            lv_obj_set_pos(dot, x, y);
+        }
+    }
+}
+
+bool lsaf_handles_press(lsaf_window_t *win, lv_point_t point)
+{
+    text_handles_t *handles = &win->handles;
+    int nearest = -1;
+    int32_t distance = HIT_RADIUS * HIT_RADIUS;
+    for (int i = 0; i < 2; i++) {
+        if (!handles->dot[i] || lv_obj_is_hidden(handles->dot[i])) continue;
+        lv_area_t area;
+        lv_obj_get_coords(handles->dot[i], &area);
+        int32_t dx = point.x - area.x1 - GRIP / 2;
+        int32_t dy = point.y - area.y1 - GRIP / 2;
+        if (dx * dx + dy * dy < distance) {
+            nearest = i;
+            distance = dx * dx + dy * dy;
+        }
+    }
+    if (nearest < 0) return false;
+    selection_t range = selection(win->menu_field);
+    handles->anchor = nearest ? range.first : range.end;
+    handles->offset.x = handles->caret[nearest].x - point.x;
+    handles->offset.y = handles->caret[nearest].y - point.y;
+    handles->dragging = true;
+    win->mouse_position = point;
+    lv_obj_set_hidden(win->menu, true);
+    return true;
+}
+
+void lsaf_handles_drag(lsaf_window_t *win, bool released)
+{
+    text_handles_t *handles = &win->handles;
+    lv_obj_t *field = win->menu_field;
+    lv_point_t p = {win->mouse_position.x + handles->offset.x,
+                    win->mouse_position.y + handles->offset.y};
+    p = scroll_drag(field, p);
+    if (!handles->dragging) return;
+    uint32_t pos = hit(field, p);
+    /* Keep at least one character selected when the handles cross. */
+    if (pos != handles->anchor) select_to(field, handles->anchor, pos);
+    lsaf_handles_update(win);
+    if (!released || !handles->dragging) return;
+    handles->dragging = false;
+    int32_t w = lv_display_get_horizontal_resolution(win->display);
+    int32_t h = lv_display_get_vertical_resolution(win->display);
+    int32_t width = lv_obj_get_width(win->menu);
+    int32_t height = lv_obj_get_height(win->menu);
+    int32_t margin = SDL_min(12, w / 8);
+    int32_t y = SDL_min(p.y, handles->caret[0].y) - height - 26;
+    if (y < margin) y = p.y + GRIP + 16;
+    lv_obj_set_pos(win->menu, SDL_clamp(p.x - width / 2, margin, w - width - margin),
+                   SDL_clamp(y, 0, h - height));
+    lv_obj_set_hidden(win->menu, false);
 }

@@ -277,7 +277,9 @@ the field to scroll.
 Ordinary textareas get a **Cut, Copy, Paste, Select all** menu automatically.
 Right-click on desktop to keep the selection or place the caret when
 nothing is selected. On Android, long-press a word to select it and open
-the toolbar. Long-press inside a selection to keep it. Tap outside the menu
+the toolbar, or drag across text to select it. Move either blue handle to
+adjust the range. The toolbar hides while dragging and returns on release.
+Long-press inside a selection to keep it. Tap outside the menu
 or press Escape to dismiss it. Unavailable commands are hidden on touch
 screens and dimmed in the desktop menu.
 
@@ -309,7 +311,6 @@ Pasting into a single-line field removes line breaks. Multiline fields use LF.
 Selection counts are Unicode code points. Combining sequences can span several
 positions. The sample's buttons demonstrate how to keep focus on the field
 while invoking these commands. LSAF draws the menu with LVGL.
-Mobile selection handles are not yet available.
 
 ```sh
 make -j8 run-textedit_sample

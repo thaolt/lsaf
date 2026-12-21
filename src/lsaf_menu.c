@@ -12,6 +12,11 @@ static void field_event(lv_event_t *event)
 static void menu_deleted(lv_event_t *event)
 {
     lsaf_window_t *win = lv_event_get_user_data(event);
+    for (int i = 0; i < 2; i++) {
+        if (win->handles.dot[i]) lv_obj_delete(win->handles.dot[i]);
+    }
+    win->handles = (text_handles_t){0};
+    win->touch_menu = false;
     win->menu = NULL;
     win->holding_menu = false;
     lv_obj_remove_event_cb_with_user_data(win->menu_field, field_event, win);
@@ -30,6 +35,12 @@ static void run_action(lv_event_t *event)
     lv_obj_t *field = win->menu_field;
     int32_t action = lv_obj_get_index(button);
     if (lv_obj_has_state(button, LV_STATE_DISABLED)) return;
+    if (action == SELECT_ALL && win->touch_menu && !win->closing &&
+        lv_group_get_focused(win->group) == field) {
+        lsaf_textedit_select_all(field);
+        lsaf_menu_open(win, field, win->drag.origin, true);
+        return;
+    }
     lsaf_menu_close(win);
     if (win->closing || lv_group_get_focused(win->group) != field) return;
     switch (action) {
@@ -48,7 +59,9 @@ void lsaf_menu_open(lsaf_window_t *win, lv_obj_t *field, lv_point_t point, bool 
     if (lsaf_sdl_ime_is_composing(win->window)) lsaf_sdl_ime_cancel();
     lv_group_focus_obj(field);
     if (win->closing || lv_group_get_focused(win->group) != field) return;
-    lsaf_textedit_context(win, field, point, touch);
+    /* Direct touch drags and Select all already established their range. */
+    if (!touch || win->mouse_state == LV_INDEV_STATE_PRESSED)
+        lsaf_textedit_context(win, field, point, touch);
 
     bool copy = lv_textarea_text_is_selected(field) && !lv_textarea_get_password_mode(field);
     bool enabled[] = {copy, copy, SDL_HasClipboardText(), *lv_textarea_get_text(field) != 0};
@@ -82,7 +95,8 @@ void lsaf_menu_open(lsaf_window_t *win, lv_obj_t *field, lv_point_t point, bool 
     lv_obj_t *panel = lv_obj_create(lv_display_get_layer_top(win->display));
     win->menu = panel;
     win->menu_field = field;
-    win->holding_menu = touch;
+    win->touch_menu = touch;
+    win->holding_menu = touch && win->mouse_state == LV_INDEV_STATE_PRESSED;
     lv_obj_add_event_cb(field, field_event, LV_EVENT_ALL, win);
     lv_obj_add_event_cb(panel, menu_deleted, LV_EVENT_DELETE, win);
     lv_obj_set_click_focusable(panel, false);
@@ -134,4 +148,5 @@ void lsaf_menu_open(lsaf_window_t *win, lv_obj_t *field, lv_point_t point, bool 
         lv_obj_add_event_cb(button, run_action, LV_EVENT_CLICKED, win);
     }
     lv_obj_update_layout(panel);
+    if (touch) lsaf_handles_update(win);
 }
