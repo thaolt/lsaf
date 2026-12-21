@@ -405,6 +405,28 @@ static selection_t unit_at(lv_obj_t *field, uint32_t pos, Uint8 clicks)
     return (selection_t){pos, pos};
 }
 
+void lsaf_textedit_context(lsaf_window_t *win, lv_obj_t *field, lv_point_t point, bool touch)
+{
+    lsaf_textedit_enable(field);
+    uint32_t pos = hit(field, point);
+    if (!touch) {
+        if (!selection(field).end && lv_textarea_get_cursor_click_pos(field))
+            lv_textarea_set_cursor_pos(field, pos);
+        return;
+    }
+
+    text_drag_t *drag = &win->drag;
+    if (pos < drag->first || pos >= drag->end) {
+        const char *p = advance(lv_textarea_get_text(field), pos);
+        selection_t range = {pos, pos};
+        if (*p && !lv_textarea_get_password_mode(field) && classify(SDL_StepUTF8(&p, NULL)) != SPACE)
+            range = token_at(field, pos);
+        drag->first = range.first;
+        drag->end = range.end;
+    }
+    select_to(field, drag->first, drag->end);
+}
+
 static void cancel_deleted_drag(lv_event_t *event)
 {
     text_drag_t *drag = lv_event_get_user_data(event);
@@ -416,6 +438,12 @@ void lsaf_textedit_press(lsaf_window_t *win, lv_obj_t *field)
     if (!editable(field) || !lv_textarea_get_cursor_click_pos(field)) return;
     text_drag_t *drag = &win->drag;
     lsaf_textedit_enable(field);
+    if (drag->touch) {
+        selection_t saved = selection(field);
+        drag->first = saved.first;
+        drag->end = saved.end;
+        drag->origin = win->mouse_position;
+    }
     if (drag->touch || lv_obj_get_group(field) != win->group) {
         lv_textarea_clear_selection(field);
         return;
@@ -455,6 +483,13 @@ static lv_point_t scroll_drag(lv_obj_t *field, lv_point_t point)
 void lsaf_textedit_drag(lsaf_window_t *win)
 {
     text_drag_t *drag = &win->drag;
+    /* Native touch selection runs through RELEASED. Keep the long-press
+     * selection in place until the finger lifts. */
+    if (win->holding_menu) {
+        select_to(win->menu_field, drag->first, drag->end);
+        if (win->mouse_state == LV_INDEV_STATE_RELEASED) win->holding_menu = false;
+        return;
+    }
     lv_obj_t *field = drag->field;
     if (!field) return;
     bool active = !win->closing && lv_group_get_focused(win->group) == field && editable(field);

@@ -272,8 +272,14 @@ the edges of the current visual line.
 
 Double-click a word or triple-click a line, then drag to extend by whole
 words or lines. Shift+click extends from the current anchor. Drag beyond
-the field to scroll. Right-click leaves the selection intact. Touch input
-continues to use LVGL's gestures.
+the field to scroll.
+
+Ordinary textareas get a **Cut, Copy, Paste, Select all** menu automatically.
+Right-click on desktop to keep the selection or place the caret when
+nothing is selected. On Android, long-press a word to select it and open
+the toolbar. Long-press inside a selection to keep it. Tap outside the menu
+or press Escape to dismiss it. Unavailable commands are hidden on touch
+screens and dimmed in the desktop menu.
 
 Word movement groups letters, digits and underscores, including Vietnamese
 letters. It uses simple character classes and treats passwords as a single
@@ -290,8 +296,8 @@ The clipboard functions return a boolean. Password fields block copy and cut.
 Pasting into a single-line field removes line breaks. Multiline fields use LF.
 Selection counts are Unicode code points. Combining sequences can span several
 positions. The sample's buttons demonstrate how to keep focus on the field
-while invoking these commands. Mobile selection handles and an operating
-system context menu are outside this sample.
+while invoking these commands. LSAF draws the menu with LVGL.
+Mobile selection handles are not yet available.
 
 ```sh
 make -j8 run-textedit_sample

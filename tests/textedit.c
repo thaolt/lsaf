@@ -193,6 +193,98 @@ static void navigation(lsaf_window_t *win, lv_obj_t *field)
     assert(lv_textarea_get_cursor_pos(field) == 7);
 }
 
+static void context_click(lsaf_window_t *win, lv_obj_t *field, uint32_t index)
+{
+    lv_obj_update_layout(field);
+    lv_point_t point = letter(field, index);
+    SDL_Event event;
+    SDL_zero(event);
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    event.button.down = true;
+    event.button.button = SDL_BUTTON_RIGHT;
+    event.button.x = point.x;
+    event.button.y = point.y;
+    lsaf_sdl_mouse_process_event(win, &event);
+    assert(win->menu && win->menu_field == field);
+    assert(lv_group_get_focused(win->group) == field);
+}
+
+static void choose(lsaf_window_t *win, int index)
+{
+    lv_area_t area;
+    lv_obj_get_coords(lv_obj_get_child(win->menu, index), &area);
+    lv_point_t center = {(area.x1 + area.x2) / 2, (area.y1 + area.y2) / 2};
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_DOWN, center);
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_UP, center);
+    assert(!win->menu);
+}
+
+static void context_menu(lsaf_window_t *win, lv_obj_t *field)
+{
+    lv_textarea_set_text(field, "Đá chào thế giới");
+    lv_obj_update_layout(field);
+    lv_obj_scroll_to_y(field, 0, LV_ANIM_OFF);
+    assert(SDL_SetClipboardText(""));
+    context_click(win, field, 3);
+    assert(lv_textarea_get_cursor_pos(field) == 3);
+    for (int i = 0; i < 3; i++)
+        assert(lv_obj_has_state(lv_obj_get_child(win->menu, i), LV_STATE_DISABLED));
+    choose(win, 3);
+    assert(lv_textarea_text_is_selected(field));
+    context_click(win, field, 1);
+    key(win, SDLK_ESCAPE, 0);
+    assert(!win->menu && lv_textarea_text_is_selected(field));
+    drag(win, field, 3, 7);
+    context_click(win, field, 1);
+    choose(win, 1);
+    clipboard("chào");
+    context_click(win, field, 4);
+    choose(win, 0);
+    assert(!strcmp(lv_textarea_get_text(field), "Đá  thế giới"));
+    context_click(win, field, 3);
+    choose(win, 2);
+    assert(!strcmp(lv_textarea_get_text(field), "Đá chào thế giới"));
+
+    assert(SDL_SetClipboardText(""));
+    lv_point_t point = letter(field, 4);
+    SDL_Event touch;
+    SDL_zero(touch);
+    touch.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    touch.button.down = true;
+    touch.button.which = SDL_TOUCH_MOUSEID;
+    touch.button.button = SDL_BUTTON_LEFT;
+    touch.button.x = point.x;
+    touch.button.y = point.y;
+    lsaf_sdl_mouse_process_event(win, &touch);
+    SDL_Delay(550);
+    lv_timer_ready(lv_indev_get_read_timer(win->mouse));
+    lv_timer_handler();
+    assert(win->holding_menu && win->menu);
+    assert(lv_obj_is_hidden(lv_obj_get_child(win->menu, 2)));
+    touch.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    touch.button.down = false;
+    lsaf_sdl_mouse_process_event(win, &touch);
+    assert(win->menu && !win->holding_menu);
+    assert(SDL_SetClipboardText("before"));
+    choose(win, 1);
+    clipboard("chào");
+
+    lv_obj_t *secret = lv_textarea_create(lv_screen_active());
+    lv_textarea_set_password_mode(secret, true);
+    lv_textarea_set_text(secret, "secret");
+    lv_group_focus_obj(secret);
+    lsaf_textedit_select_all(secret);
+    context_click(win, secret, 1);
+    for (int i = 0; i < 2; i++)
+        assert(lv_obj_has_state(lv_obj_get_child(win->menu, i), LV_STATE_DISABLED));
+    lv_obj_delete(secret);
+    assert(!win->menu && !win->menu_field);
+    lv_group_focus_obj(field);
+    context_click(win, field, 1);
+    drag(win, field, 0, 0);
+    assert(!win->menu);
+}
+
 static void reject_bang(lv_event_t *event)
 {
     if (!strcmp(lv_event_get_param(event), "!"))
@@ -240,6 +332,7 @@ int main(void)
 
     navigation(win, field);
     gestures(win, field);
+    context_menu(win, field);
     assert(SDL_SetClipboardText("a\r\nb\rc"));
     lv_textarea_set_text(field, "old");
     lv_obj_add_event_cb(field, reject_bang, LV_EVENT_INSERT, NULL);

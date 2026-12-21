@@ -91,6 +91,15 @@ void lsaf_sdl_keyboard_sync(void)
 
 void lsaf_sdl_keyboard_process_event(lsaf_window_t *win, const SDL_Event *event)
 {
+    if (win->menu) {
+        if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) return;
+        if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_TEXT_INPUT ||
+            event->type == SDL_EVENT_TEXT_EDITING) {
+            lsaf_menu_close(win);
+            if (event->type == SDL_EVENT_KEY_DOWN &&
+                (event->key.key == SDLK_ESCAPE || event->key.key == SDLK_AC_BACK)) return;
+        }
+    }
     if (event->type == SDL_EVENT_TEXT_INPUT || event->type == SDL_EVENT_TEXT_EDITING ||
         event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
         lsaf_sdl_ime_process_event(event, focused_textarea(win));

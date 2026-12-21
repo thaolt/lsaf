@@ -5,7 +5,7 @@ include $(LSAF_ROOT)/mk/fonts.mk
 LOCAL_PATH := $(LSAF_ROOT)
 include $(CLEAR_VARS)
 LOCAL_MODULE := lsaf
-LOCAL_SRC_FILES := src/lsaf.c src/lsaf_textedit.c src/lsaf_font.c src/font_data.S src/lsaf_window.c src/sdl_display.c src/sdl_mouse.c \
+LOCAL_SRC_FILES := src/lsaf.c src/lsaf_textedit.c src/lsaf_menu.c src/lsaf_font.c src/font_data.S src/lsaf_window.c src/sdl_display.c src/sdl_mouse.c \
                    src/sdl_keyboard.c src/sdl_ime.c $(patsubst $(LSAF_ROOT)/%,%,$(shell find $(LSAF_ROOT)/lvgl/src -name '*.c'))
 LOCAL_EXPORT_C_INCLUDES := $(LOCAL_PATH)/include $(LOCAL_PATH)/lvgl/include
 LOCAL_C_INCLUDES := $(LOCAL_EXPORT_C_INCLUDES)

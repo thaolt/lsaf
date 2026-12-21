@@ -33,11 +33,28 @@ static void leave_text(lsaf_window_t *win)
         SDL_SetCursor(SDL_GetDefaultCursor());
 }
 
+static lv_obj_t *object_at(lsaf_window_t *win, lv_point_t point)
+{
+    lv_obj_t *obj = lv_indev_search_obj(lv_display_get_layer_sys(win->display), &point);
+    if (!obj) obj = lv_indev_search_obj(lv_display_get_layer_top(win->display), &point);
+    if (!obj) obj = lv_indev_search_obj(lv_display_get_screen_active(win->display), &point);
+    return obj;
+}
+
+static void long_press(lv_event_t *event)
+{
+    lsaf_window_t *win = lv_event_get_user_data(event);
+    if (!win->drag.touch || win->menu || win->closing) return;
+    lv_obj_t *field = lv_event_get_param(event);
+    if (field != lv_group_get_focused(win->group) ||
+        SDL_abs(win->mouse_position.x - win->drag.origin.x) > 10 ||
+        SDL_abs(win->mouse_position.y - win->drag.origin.y) > 10) return;
+    lsaf_menu_open(win, field, win->drag.origin, true);
+}
+
 static void hover(lsaf_window_t *win)
 {
-    lv_obj_t *obj = lv_indev_search_obj(lv_display_get_layer_sys(win->display), &win->mouse_position);
-    if (!obj) obj = lv_indev_search_obj(lv_display_get_layer_top(win->display), &win->mouse_position);
-    if (!obj) obj = lv_indev_search_obj(lv_display_get_screen_active(win->display), &win->mouse_position);
+    lv_obj_t *obj = object_at(win, win->mouse_position);
     if (obj && lv_obj_has_class(obj, &lv_textarea_class) && !lv_obj_has_state(obj, LV_STATE_DISABLED)) {
         if (!win->text_cursor) win->text_cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
         if (win->text_cursor && SDL_GetCursor() != win->text_cursor) SDL_SetCursor(win->text_cursor);
@@ -46,6 +63,7 @@ static void hover(lsaf_window_t *win)
 
 void lsaf_sdl_mouse_destroy(lsaf_window_t *win)
 {
+    lsaf_menu_close(win);
     leave_text(win);
     if (win->text_cursor) SDL_DestroyCursor(win->text_cursor);
     lv_indev_delete(win->mouse);
@@ -62,6 +80,7 @@ bool lsaf_sdl_mouse_create(lsaf_window_t *win)
     lv_indev_set_display(win->mouse, win->display);
     lv_indev_set_read_cb(win->mouse, read_mouse);
     lv_indev_add_event_cb(win->mouse, begin_selection, LV_EVENT_PRESSED, win);
+    lv_indev_add_event_cb(win->mouse, long_press, LV_EVENT_LONG_PRESSED, win);
     lv_timer_set_cb(lv_indev_get_read_timer(win->mouse), poll_mouse);
     return true;
 }
@@ -77,6 +96,20 @@ void lsaf_sdl_mouse_process_event(lsaf_window_t *win, const SDL_Event *event)
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
+            if (event->button.down) {
+                lv_point_t point = {(int32_t)event->button.x, (int32_t)event->button.y};
+                if (win->menu) {
+                    lv_area_t area;
+                    lv_obj_get_coords(win->menu, &area);
+                    if (point.x < area.x1 || point.x > area.x2 || point.y < area.y1 || point.y > area.y2)
+                        lsaf_menu_close(win);
+                }
+                if (event->button.button == SDL_BUTTON_RIGHT && !win->menu &&
+                    win->mouse_state == LV_INDEV_STATE_RELEASED) {
+                    leave_text(win);
+                    lsaf_menu_open(win, object_at(win, point), point, false);
+                }
+            }
             if (event->button.button != SDL_BUTTON_LEFT) return;
             if (event->button.down) {
                 win->drag.clicks = event->button.clicks;
@@ -91,6 +124,7 @@ void lsaf_sdl_mouse_process_event(lsaf_window_t *win, const SDL_Event *event)
             leave_text(win);
             return;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
+            lsaf_menu_close(win);
             win->mouse_state = LV_INDEV_STATE_RELEASED;
             break;
         default:

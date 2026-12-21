@@ -25,6 +25,9 @@ struct lsaf_window {
     lv_point_t mouse_position;
     lv_indev_state_t mouse_state;
     text_drag_t drag;
+    lv_obj_t *menu;
+    lv_obj_t *menu_field;
+    bool holding_menu;
     SDL_Cursor *text_cursor;
     lv_indev_t *keyboard;
     uint32_t key;
@@ -33,6 +36,9 @@ struct lsaf_window {
     lsaf_window_t *next;
 };
 
+void lsaf_menu_open(lsaf_window_t *win, lv_obj_t *field, lv_point_t point, bool touch);
+void lsaf_menu_close(lsaf_window_t *win);
+void lsaf_textedit_context(lsaf_window_t *win, lv_obj_t *field, lv_point_t point, bool touch);
 void lsaf_textedit_press(lsaf_window_t *win, lv_obj_t *field);
 void lsaf_textedit_drag(lsaf_window_t *win);
 void lsaf_sdl_mouse_destroy(lsaf_window_t *win);
