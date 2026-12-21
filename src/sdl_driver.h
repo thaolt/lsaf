@@ -22,6 +22,9 @@ struct lsaf_window {
     lsaf_window_t *next;
 };
 
+void lsaf_textedit_enable(lv_obj_t *field);
+bool lsaf_textedit_key(lv_obj_t *field, const SDL_KeyboardEvent *key);
+bool lsaf_textedit_insert(lv_obj_t *field, const char *text);
 void lsaf_fonts_destroy(void);
 bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, int height);
 bool lsaf_sdl_mouse_create(lsaf_window_t *win);
@@ -38,7 +41,7 @@ void lsaf_sdl_keyboard_process_event(lsaf_window_t *win, const SDL_Event *event)
 void lsaf_sdl_keyboard_sync(void);
 void lsaf_sdl_ime_sync(SDL_Window *window, lv_obj_t *textarea);
 void lsaf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea);
-bool lsaf_sdl_ime_is_composing(void);
+bool lsaf_sdl_ime_is_composing(SDL_Window *window);
 void lsaf_sdl_ime_cancel(void);
 void lsaf_sdl_ime_window_closed(SDL_Window *window);
 lsaf_window_t *lsaf_window_from_id(SDL_WindowID id);

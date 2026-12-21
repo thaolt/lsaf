@@ -30,6 +30,13 @@ const lv_font_t *lsaf_get_default_font(void);
  * while in use. Explicit widget styles take precedence. */
 bool lsaf_set_default_font(const lv_font_t *font);
 
+/* Commands for enabled LVGL textareas on the UI thread. Clipboard commands
+ * return false when unavailable or rejected. Passwords cannot be copied or cut. */
+void lsaf_textedit_select_all(lv_obj_t *field);
+bool lsaf_textedit_copy(lv_obj_t *field);
+bool lsaf_textedit_cut(lv_obj_t *field);
+bool lsaf_textedit_paste(lv_obj_t *field);
+
 /* Stops lsaf_run(). Safe to call from LVGL callbacks. */
 void lsaf_quit(void);
 

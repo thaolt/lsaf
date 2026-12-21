@@ -95,11 +95,13 @@ void lsaf_sdl_keyboard_process_event(lsaf_window_t *win, const SDL_Event *event)
         event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
         lsaf_sdl_ime_process_event(event, focused_textarea(win));
     } else if (event->type == SDL_EVENT_KEY_DOWN) {
-        if (lsaf_sdl_ime_is_composing()) {
+        if (lsaf_sdl_ime_is_composing(win->window)) {
             if (event->key.key == SDLK_ESCAPE) lsaf_sdl_ime_cancel();
             return;
         }
-        win->key = map_key(&event->key, focused_textarea(win) != NULL);
+        lv_obj_t *field = focused_textarea(win);
+        if (field && lsaf_textedit_key(field, &event->key)) return;
+        win->key = map_key(&event->key, field != NULL);
         if (win->key) {
             win->key_state = LV_INDEV_STATE_PRESSED;
             lv_indev_read(win->keyboard);

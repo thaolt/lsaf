@@ -40,7 +40,10 @@ static lv_point_t field_caret(lv_obj_t *textarea)
     lv_obj_t *label = lv_textarea_get_label(textarea);
     lv_point_t pos;
     lv_area_t label_area, content;
-    lv_label_get_letter_pos(label, lv_textarea_get_cursor_pos(textarea), &pos);
+    uint32_t index = lv_textarea_get_cursor_pos(textarea);
+    uint32_t start = lv_label_get_text_selection_start(label);
+    if (composing && start != LV_LABEL_TEXT_SELECTION_OFF) index = start;
+    lv_label_get_letter_pos(label, index, &pos);
     lv_obj_get_coords(label, &label_area);
     lv_obj_get_content_coords(textarea, &content);
     pos.x = clamp_coordinate(label_area.x1 + pos.x, content.x1, content.x2);
@@ -284,13 +287,13 @@ void lsaf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea)
         update_input_area(window);
     } else if (event->type == SDL_EVENT_TEXT_INPUT && event->text.windowID == window_id) {
         clear_preedit();
-        if (event->text.text) lv_textarea_add_text(textarea, event->text.text);
+        lsaf_textedit_insert(textarea, event->text.text);
     }
 }
 
-bool lsaf_sdl_ime_is_composing(void)
+bool lsaf_sdl_ime_is_composing(SDL_Window *window)
 {
-    return composing;
+    return composing && window == active_window;
 }
 
 void lsaf_sdl_ime_cancel(void)

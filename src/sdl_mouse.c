@@ -18,6 +18,17 @@ static void poll_mouse(lv_timer_t *timer)
     lsaf_leave_window(win, previous);
 }
 
+/* The input device receives the press before the widget, even on the
+ * first click in a previously unfocused field. */
+static void begin_selection(lv_event_t *event)
+{
+    lv_obj_t *field = lv_event_get_param(event);
+    if (!field || !lv_obj_has_class(field, &lv_textarea_class) ||
+        lv_obj_has_state(field, LV_STATE_DISABLED)) return;
+    lv_textarea_clear_selection(field);
+    lsaf_textedit_enable(field);
+}
+
 bool lsaf_sdl_mouse_create(lsaf_window_t *win)
 {
     win->mouse = lv_indev_create();
@@ -28,6 +39,7 @@ bool lsaf_sdl_mouse_create(lsaf_window_t *win)
     lv_indev_set_type(win->mouse, LV_INDEV_TYPE_POINTER);
     lv_indev_set_display(win->mouse, win->display);
     lv_indev_set_read_cb(win->mouse, read_mouse);
+    lv_indev_add_event_cb(win->mouse, begin_selection, LV_EVENT_PRESSED, NULL);
     lv_timer_set_cb(lv_indev_get_read_timer(win->mouse), poll_mouse);
     return true;
 }

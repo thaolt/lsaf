@@ -26,6 +26,7 @@ into a CPU framebuffer. SDL3 presents it through a renderer that may use the GPU
 | `src/lsaf_window.c` | Window ownership, current context and deferred destruction |
 | `src/sdl_display.c` | Framebuffer, texture upload and presentation |
 | `src/sdl_mouse.c`, `src/sdl_keyboard.c` | Pointer input, keyboard navigation and focus |
+| `src/lsaf_textedit.c` | UTF-8 selections, clipboard commands and replacement |
 | `src/sdl_ime.c` | Composition preview, caret geometry and native text input |
 
 Keep application code independent of private driver headers. When adding a
@@ -59,11 +60,11 @@ submodules, run `git submodule update --init --recursive`. Builds compile
 ### Linux
 
 Use a C compiler, GNU Make, pkg-config and SDL3 development headers.
-Plain `make` builds the button sample. To build all seven and run one:
+Plain `make` builds the button sample. To build all eight and run one:
 
 ```sh
 pkg-config --modversion sdl3
-make -j8 sample widget_sample login_sample multi_window_sample calculator_sample todo_sample font_sample
+make -j8 sample widget_sample login_sample multi_window_sample calculator_sample todo_sample font_sample textedit_sample
 ./build/calculator_sample
 ```
 
@@ -94,7 +95,7 @@ Desktop clean targets preserve the Android debug keystore.
 
 ### Android and standalone projects
 
-Run `make -f Makefile.android -j8` for the login, calculator and font APKs.
+Run `make -f Makefile.android -j8` for the login, calculator, font and text editing APKs.
 Android builds use the pinned SDL submodule and files in `platform/android/`.
 Shared GNU Make rules live in `mk/`. Each sample has an `app.mk` and
 `src/main.c`. Register sample directories in the root Makefile. Check
@@ -103,7 +104,7 @@ Shared GNU Make rules live in `mk/`. Each sample has an `app.mk` and
 ## Verify changes
 
 Build affected samples. For shared driver or public API changes, build all
-seven. Use the closest sample to exercise the changed behavior.
+eight. Use the closest sample to exercise the changed behavior.
 
 | Sample | What to check |
 | --- | --- |
@@ -112,6 +113,7 @@ seven. Use the closest sample to exercise the changed behavior.
 | `widget_sample` | Chart updates, pauses and resumes. Record the SDL renderer when comparing timing. |
 | `login_sample` | Tab and Shift-Tab, keypad entry, masked password, Enter and IME commit or cancellation |
 | `multi_window_sample` | Independent focus and typing, hover in an inactive window, closing windows in different orders |
+| `textedit_sample` | Drag in both directions, copy and paste Vietnamese, check password protection and run `make -j8 test-textedit` |
 | `font_sample` | Toggle Sans and Mono, check Vietnamese, currency and LVGL symbols |
 | `calculator_sample` | Mouse and keypad input, shifted operators, backspace, division by zero and recovery |
 
@@ -135,7 +137,7 @@ and after changing compiler flags because Make reuses existing objects.
 make clean
 make -j8 CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -O1 -g" \
     LDFLAGS="-fsanitize=address,undefined" \
-    sample widget_sample login_sample multi_window_sample calculator_sample todo_sample font_sample
+    sample widget_sample login_sample multi_window_sample calculator_sample todo_sample font_sample textedit_sample
 ASAN_OPTIONS=detect_leaks=0 SDL_VIDEO_DRIVER=offscreen timeout 4 ./build/login_sample
 make clean
 ```

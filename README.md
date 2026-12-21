@@ -39,12 +39,12 @@ make -f Makefile.win32 -j8
 make -f Makefile.win32 -j8 run-calculator_sample
 ```
 
-The build places all seven 64-bit executables in `build-win32/`. To run a
+The build places all eight 64-bit executables in `build-win32/`. To run a
 sample on Windows, copy its `.exe` and the accompanying `SDL3.dll` together.
 
 ### Android from Linux
 
-The login, calculator and font samples build as separate debug APKs for ARM64
+The login, calculator, font and text editing samples build as separate debug APKs for ARM64
 and x86-64 devices running Android 7.0 or later. Install a JDK (17 or newer),
 GNU Make, zip, Android SDK Platform 36, Build Tools 36.0.0, Platform Tools,
 and the Android NDK. This build compiles SDL3 and its Java activity from
@@ -131,13 +131,14 @@ to build and launch one independently. On Linux, use its target name with
 | [multi_window_sample](samples/multi_window/src/main.c) | Type in two independent windows, close either one, then quit from the main window. |
 | [calculator_sample](samples/calculator/src/main.c) | Enter arithmetic expressions with the mouse, keyboard, or numeric keypad. |
 | [todo_sample](samples/todo/src/main.c) | Add tasks with Enter or Add Task, click a task to toggle completion, and use the trash icon to delete it. Tasks last for the session. |
+| [textedit_sample](samples/textedit/src/main.c) | Drag to select, replace Vietnamese text, and try clipboard actions across fields. |
 | [font_sample](samples/font/src/main.c) | Switch between Noto Sans and Mono. Check Vietnamese accents and LVGL icons. |
 | [widget_sample](samples/widget/src/main.c) | Pause and resume a live chart and compare frame rate, LVGL draw time, and SDL presentation time. |
 
-To build all seven on Linux:
+To build all eight on Linux:
 
 ```sh
-make -j8 sample widget_sample login_sample multi_window_sample calculator_sample todo_sample font_sample
+make -j8 sample widget_sample login_sample multi_window_sample calculator_sample todo_sample font_sample textedit_sample
 ```
 
 ## Write a window in C
@@ -249,3 +250,33 @@ Focused LVGL text areas receive committed UTF-8 text through SDL3. LSAF
 displays temporary composition text separately and reports the caret position
 so the desktop input method can place its candidate window. If characters
 appear as boxes, check whether the field's LVGL font includes those glyphs.
+
+## Text selection and clipboard
+
+LSAF enables drag selection on the first pointer press in an ordinary LVGL
+textarea. Keyboard commands apply to the focused textarea in the receiving
+window. Select text by dragging, then type or paste to replace it.
+Backspace and Delete erase the selection. Escape cancels composition first,
+then clears selection. Left and Right collapse a selection to either end.
+
+| Action | Linux and Windows | macOS | Toolbar API |
+| --- | --- | --- | --- |
+| Select all | Ctrl+A | Cmd+A | `lsaf_textedit_select_all(field)` |
+| Copy | Ctrl+C | Cmd+C | `lsaf_textedit_copy(field)` |
+| Cut | Ctrl+X | Cmd+X | `lsaf_textedit_cut(field)` |
+| Paste | Ctrl+V | Cmd+V | `lsaf_textedit_paste(field)` |
+
+The clipboard functions return a boolean. Password fields block copy and cut.
+Pasting into a single-line field removes line breaks. Multiline fields use LF.
+Selection counts are Unicode code points. Combining sequences can span several
+positions. The sample's buttons demonstrate how to keep focus on the field
+while invoking these commands. Mobile selection handles and an operating
+system context menu are outside this sample.
+
+```sh
+make -j8 run-textedit_sample
+make -j8 test-textedit
+```
+
+The Linux regression test uses SDL's offscreen driver with its own clipboard
+and simulated pointer, keyboard and IME events.
