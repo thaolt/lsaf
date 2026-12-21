@@ -70,6 +70,27 @@ bool lsaf_window_set_resizable(lsaf_window_t *window, bool enabled);
 
 void lsaf_window_set_title(lsaf_window_t *window, const char *title);
 
+/* Creates a column in the active screen of a horizontally laid out window.
+ * The screen owns the handle and its content. Populate the content with
+ * ordinary LVGL children. Only one overlay is shown per window.
+ * Changing to docked shows the column. Changing to an overlay hides it.
+ * Reapplying the same mode preserves the open state. */
+typedef struct lsaf_sidebar lsaf_sidebar_t;
+typedef enum {
+    LSAF_SIDEBAR_DOCKED,
+    LSAF_SIDEBAR_DRAWER,
+    LSAF_SIDEBAR_FULLSCREEN
+} lsaf_sidebar_mode_t;
+
+lsaf_sidebar_t *lsaf_sidebar_create(lsaf_window_t *window, lv_dir_t edge);
+lv_obj_t *lsaf_sidebar_content(lsaf_sidebar_t *sidebar);
+void lsaf_sidebar_set_width(lsaf_sidebar_t *sidebar, int width);
+void lsaf_sidebar_set_mode(lsaf_sidebar_t *sidebar, lsaf_sidebar_mode_t mode);
+bool lsaf_sidebar_is_open(const lsaf_sidebar_t *sidebar);
+void lsaf_sidebar_open(lsaf_sidebar_t *sidebar);
+void lsaf_sidebar_close(lsaf_sidebar_t *sidebar);
+void lsaf_sidebar_toggle(lsaf_sidebar_t *sidebar);
+
 /* Closes the window after the current event pass. The pointer is invalid after that. */
 void lsaf_window_destroy(lsaf_window_t *window);
 

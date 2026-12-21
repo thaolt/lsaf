@@ -134,9 +134,44 @@ bool lsaf_sdl_mouse_create(lsaf_window_t *win)
     return true;
 }
 
+/* Retain subpixel trackpad deltas. SDL reports positive X to the right
+ * and positive Y upward, while LVGL translates the content itself. */
+static int wheel_pixels(float *fraction, float delta)
+{
+    if (!delta) return 0;
+    float pixels = *fraction + delta * 48;
+    pixels = SDL_clamp(pixels, -32767.0f, 32767.0f);
+    int whole = (int)SDL_roundf(pixels);
+    *fraction = pixels - whole;
+    return whole;
+}
+
+static void wheel(lsaf_window_t *win, const SDL_MouseWheelEvent *event)
+{
+    float sign = event->direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1;
+    int dx = wheel_pixels(&win->wheel_x, -sign * event->x);
+    int dy = wheel_pixels(&win->wheel_y, sign * event->y);
+    lv_point_t point = {event->mouse_x, event->mouse_y};
+    /* Hand any remaining distance to the next scrollable ancestor. */
+    for (lv_obj_t *obj = object_at(win, point); obj && (dx || dy); obj = lv_obj_get_parent(obj)) {
+        if (!lv_obj_is_scrollable(obj)) continue;
+        lv_dir_t dir = lv_obj_get_scroll_dir(obj);
+        int x = (dir & (dx > 0 ? LV_DIR_LEFT : LV_DIR_RIGHT)) ? dx : 0;
+        int y = (dir & (dy > 0 ? LV_DIR_TOP : LV_DIR_BOTTOM)) ? dy : 0;
+        int left = lv_obj_get_scroll_x(obj);
+        int top = lv_obj_get_scroll_y(obj);
+        lv_obj_scroll_by_bounded(obj, x, y, LV_ANIM_OFF);
+        dx += lv_obj_get_scroll_x(obj) - left;
+        dy += lv_obj_get_scroll_y(obj) - top;
+    }
+}
+
 void lsaf_sdl_mouse_process_event(lsaf_window_t *win, const SDL_Event *event)
 {
     switch (event->type) {
+        case SDL_EVENT_MOUSE_WHEEL:
+            wheel(win, &event->wheel);
+            return;
         case SDL_EVENT_MOUSE_MOTION:
             win->mouse_position.x = (int32_t)event->motion.x;
             win->mouse_position.y = (int32_t)event->motion.y;

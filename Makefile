@@ -13,6 +13,11 @@ $(BUILD)/test-graphemes$(EXE): tests/graphemes.c src/textedit/grapheme.c src/tex
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $< $(LDLIBS) -o $@
 
+.PHONY: test-sidebar
+test-sidebar: $(BUILD)/test-sidebar$(EXE) $(RUNTIME)
+	$(RUNNER) $<
+$(BUILD)/test-sidebar$(EXE): tests/sidebar.c
+
 .PHONY: bench-textedit
 test-textedit: $(BUILD)/test-textedit$(EXE) $(RUNTIME)
 bench-textedit: $(BUILD)/bench-textedit$(EXE) $(RUNTIME)
@@ -21,6 +26,6 @@ test-textedit bench-textedit:
 
 $(BUILD)/test-textedit$(EXE): tests/textedit.c
 $(BUILD)/bench-textedit$(EXE): tests/bench_textedit.c
-$(BUILD)/test-textedit$(EXE) $(BUILD)/bench-textedit$(EXE): $(OBJECTS) $(FONT_OBJECT) $(CONFIG)
+$(BUILD)/test-sidebar$(EXE) $(BUILD)/test-textedit$(EXE) $(BUILD)/bench-textedit$(EXE): $(OBJECTS) $(FONT_OBJECT) $(CONFIG)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -UNDEBUG $(LDFLAGS) $(filter %.c,$^) $(OBJECTS) $(FONT_OBJECT) $(LDLIBS) -o $@
 endif

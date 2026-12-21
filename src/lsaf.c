@@ -13,6 +13,7 @@ static uint32_t tick(void)
 static SDL_WindowID event_window_id(const SDL_Event *event)
 {
     switch (event->type) {
+        case SDL_EVENT_MOUSE_WHEEL:       return event->wheel.windowID;
         case SDL_EVENT_MOUSE_MOTION:      return event->motion.windowID;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:   return event->button.windowID;

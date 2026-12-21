@@ -13,6 +13,8 @@ struct lsaf_window {
     lv_display_t *display;
     lv_group_t *group;
     lv_indev_t *mouse;
+    lsaf_sidebar_t *overlay;
+    float wheel_x, wheel_y;
     lv_point_t mouse_position;
     lv_indev_state_t mouse_state;
     text_drag_t drag;
