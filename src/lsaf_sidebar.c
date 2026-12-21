@@ -21,9 +21,23 @@ static void release_overlay(lsaf_sidebar_t *bar)
 #endif
 }
 
-static void hide_overlay(lsaf_sidebar_t *bar)
+static void hide_panel(lsaf_sidebar_t *bar)
 {
     lv_obj_set_hidden(bar->host, true);
+    /* LVGL only advances focus when the focused widget itself is hidden.
+     * A field nested in a sidebar must also stop receiving keyboard input. */
+    lv_group_t *group = bar->window->group;
+    for (lv_obj_t *obj = lv_group_get_focused(group); obj; obj = lv_obj_get_parent(obj)) {
+        if (obj == bar->host) {
+            lv_group_focus_next(group);
+            break;
+        }
+    }
+}
+
+static void hide_overlay(lsaf_sidebar_t *bar)
+{
+    hide_panel(bar);
     lv_obj_move_to_index(bar->host, bar->index);
     release_overlay(bar);
 }
@@ -121,7 +135,11 @@ void lsaf_sidebar_set_mode(lsaf_sidebar_t *bar, lsaf_sidebar_mode_t mode)
 {
     if (bar->mode == mode || mode < LSAF_SIDEBAR_DOCKED || mode > LSAF_SIDEBAR_FULLSCREEN) return;
     lv_anim_delete(bar, slide);
-    if (bar->window->overlay == bar) hide_overlay(bar);
+    if (bar->window->overlay == bar) {
+        /* Docking keeps the content visible and must preserve input focus. */
+        lv_obj_move_to_index(bar->host, bar->index);
+        release_overlay(bar);
+    }
     bar->mode = mode;
     bar->open = mode == LSAF_SIDEBAR_DOCKED;
     bar->progress = 0;
@@ -166,7 +184,7 @@ void lsaf_sidebar_close(lsaf_sidebar_t *bar)
 {
     if (!bar->open) return;
     bar->open = false;
-    if (bar->mode == LSAF_SIDEBAR_DOCKED) lv_obj_set_hidden(bar->host, true);
+    if (bar->mode == LSAF_SIDEBAR_DOCKED) hide_panel(bar);
     else animate(bar);
 }
 

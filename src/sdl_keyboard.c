@@ -11,6 +11,10 @@ static lv_obj_t *focused_textarea(lsaf_window_t *win)
 {
     lv_obj_t *obj = win && win->group ? lv_group_get_focused(win->group) : NULL;
     if (obj && lv_obj_has_class(obj, &lv_textarea_class) && !lv_obj_has_state(obj, LV_STATE_DISABLED)) {
+        /* There may be no other visible focus target in this group. */
+        for (lv_obj_t *parent = obj; parent; parent = lv_obj_get_parent(parent)) {
+            if (lv_obj_is_hidden(parent)) return NULL;
+        }
         return obj;
     }
     return NULL;
