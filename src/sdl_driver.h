@@ -9,6 +9,7 @@ struct lsaf_window {
     SDL_Renderer *renderer;
     SDL_Texture *texture;
     uint32_t *pixels;
+    lv_draw_buf_t *draw_buffer;
     lv_display_t *display;
     lv_group_t *group;
     lv_indev_t *mouse;
@@ -24,12 +25,14 @@ struct lsaf_window {
     uint32_t key;
     lv_indev_state_t key_state;
     bool closing;
+    bool resizable;
     lsaf_window_t *next;
 };
 
 bool lsaf_sdl_clipboard_has_text(void);
 void lsaf_sdl_mouse_destroy(lsaf_window_t *win);
 void lsaf_fonts_destroy(void);
+void lsaf_sdl_display_resize(lsaf_window_t *win);
 bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, int height);
 bool lsaf_sdl_mouse_create(lsaf_window_t *win);
 typedef struct {

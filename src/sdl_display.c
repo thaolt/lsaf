@@ -63,3 +63,64 @@ bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, i
     lv_display_set_flush_cb(win->display, flush);
     return true;
 }
+
+void lsaf_sdl_display_resize(lsaf_window_t *win)
+{
+    int width, height;
+    if (!SDL_GetWindowSize(win->window, &width, &height)) return;
+#ifdef __ANDROID__
+    float scale = SDL_GetWindowDisplayScale(win->window);
+    if (scale > 0) {
+        width = SDL_lroundf(width / scale);
+        height = SDL_lroundf(height / scale);
+    }
+#endif
+    if (width <= 0 || height <= 0 || (uint64_t)width * height > UINT32_MAX / sizeof(uint32_t)) return;
+
+    lv_display_t *display = win->display;
+    if (width == lv_display_get_horizontal_resolution(display) &&
+        height == lv_display_get_vertical_resolution(display)) {
+        lv_obj_invalidate(lv_display_get_screen_active(display));
+        return;
+    }
+
+    /* Prepare the entire new surface before notifying any layout callbacks. */
+    uint32_t size = (uint32_t)width * height * sizeof(uint32_t);
+    uint32_t *pixels = SDL_malloc(size);
+    SDL_Texture *texture = SDL_CreateTexture(win->renderer, SDL_PIXELFORMAT_XRGB8888,
+                                             SDL_TEXTUREACCESS_STREAMING, width, height);
+    lv_draw_buf_t *buffer = pixels && texture ?
+        lv_draw_buf_import(lv_draw_buf_get_default_interface(), pixels, size, width, height,
+                           LV_COLOR_FORMAT_XRGB8888, width * sizeof(uint32_t), 0) : NULL;
+    if (!buffer || !SDL_SetRenderLogicalPresentation(win->renderer, width, height,
+                                                      SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
+        SDL_Log("Cannot resize display to %dx%d", width, height);
+        if (buffer) lv_draw_buf_destroy(buffer);
+        if (texture) SDL_DestroyTexture(texture);
+        SDL_free(pixels);
+        return;
+    }
+
+    lv_display_set_draw_buffers(display, buffer, NULL, NULL);
+    if (win->draw_buffer) lv_draw_buf_destroy(win->draw_buffer);
+    win->draw_buffer = buffer;
+    SDL_DestroyTexture(win->texture);
+    SDL_free(win->pixels);
+    win->texture = texture;
+    win->pixels = pixels;
+
+    lsaf_context_t previous = lsaf_enter_window(win);
+    lv_display_set_resolution(display, width, height);
+    lsaf_leave_window(win, previous);
+}
+
+bool lsaf_window_set_resizable(lsaf_window_t *win, bool enabled)
+{
+    if (!win || win->closing) return false;
+#ifndef __ANDROID__
+    if (!SDL_SetWindowResizable(win->window, enabled)) return false;
+#endif
+    win->resizable = enabled;
+    if (enabled) lsaf_sdl_display_resize(win);
+    return true;
+}

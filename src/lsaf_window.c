@@ -11,6 +11,7 @@ static void free_window(lsaf_window_t *win)
     lsaf_sdl_mouse_destroy(win);
     lv_group_delete(win->group);
     lv_display_delete(win->display);
+    if (win->draw_buffer) lv_draw_buf_destroy(win->draw_buffer);
     SDL_DestroyTexture(win->texture);
     SDL_DestroyRenderer(win->renderer);
     SDL_DestroyWindow(win->window);

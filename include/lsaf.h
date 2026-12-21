@@ -64,6 +64,10 @@ void lsaf_window_make_current(lsaf_window_t *window);
 
 lv_display_t *lsaf_window_get_display(lsaf_window_t *window);
 
+/* Opt in to following the window size. Android uses density-adjusted logical
+ * dimensions. Disabling freezes the current layout. Fixed size by default. */
+bool lsaf_window_set_resizable(lsaf_window_t *window, bool enabled);
+
 void lsaf_window_set_title(lsaf_window_t *window, const char *title);
 
 /* Closes the window after the current event pass. The pointer is invalid after that. */

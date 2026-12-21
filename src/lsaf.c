@@ -19,6 +19,8 @@ static SDL_WindowID event_window_id(const SDL_Event *event)
         case SDL_EVENT_KEY_DOWN:          return event->key.windowID;
         case SDL_EVENT_TEXT_INPUT:        return event->text.windowID;
         case SDL_EVENT_TEXT_EDITING:      return event->edit.windowID;
+        case SDL_EVENT_WINDOW_RESIZED:
+        case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         case SDL_EVENT_WINDOW_EXPOSED:
         case SDL_EVENT_WINDOW_RESTORED:
@@ -41,6 +43,13 @@ static void dispatch(SDL_Event *event)
 
     if (event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
         lsaf_window_destroy(win);
+        return;
+    }
+    if (win->resizable && (event->type == SDL_EVENT_WINDOW_RESIZED ||
+                           event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
+                           event->type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED ||
+                           event->type == SDL_EVENT_WINDOW_RESTORED)) {
+        lsaf_sdl_display_resize(win);
         return;
     }
     if (event->type == SDL_EVENT_WINDOW_EXPOSED || event->type == SDL_EVENT_WINDOW_RESTORED ||
