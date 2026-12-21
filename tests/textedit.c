@@ -12,7 +12,8 @@
 
 static void key(lsaf_window_t *win, SDL_Keycode code, SDL_Keymod mods)
 {
-    SDL_Event event = {0};
+    SDL_Event event;
+    SDL_zero(event);
     event.key.type = SDL_EVENT_KEY_DOWN;
     event.key.windowID = SDL_GetWindowID(win->window);
     event.key.key = code;
@@ -22,7 +23,8 @@ static void key(lsaf_window_t *win, SDL_Keycode code, SDL_Keymod mods)
 
 static void input(lsaf_window_t *win, bool editing, const char *s)
 {
-    SDL_Event event = {0};
+    SDL_Event event;
+    SDL_zero(event);
     if (editing) {
         event.edit.type = SDL_EVENT_TEXT_EDITING;
         event.edit.windowID = SDL_GetWindowID(win->window);
@@ -42,21 +44,28 @@ static void clipboard(const char *expected)
     SDL_free(actual);
 }
 
-static void pointer(lsaf_window_t *win, SDL_EventType type, lv_point_t point)
+static void pointer_clicks(lsaf_window_t *win, SDL_EventType type, lv_point_t point, Uint8 clicks)
 {
-    SDL_Event event = {0};
+    SDL_Event event;
+    SDL_zero(event);
     event.type = type;
     if (type == SDL_EVENT_MOUSE_MOTION) {
         event.motion.x = point.x;
         event.motion.y = point.y;
         event.motion.state = SDL_BUTTON_LMASK;
     } else {
+        event.button.clicks = clicks;
         event.button.x = point.x;
         event.button.y = point.y;
         event.button.button = SDL_BUTTON_LEFT;
         event.button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN;
     }
     lsaf_sdl_mouse_process_event(win, &event);
+}
+
+static void pointer(lsaf_window_t *win, SDL_EventType type, lv_point_t point)
+{
+    pointer_clicks(win, type, point, 1);
 }
 
 static lv_point_t letter(lv_obj_t *field, uint32_t index)
@@ -79,6 +88,109 @@ static void drag(lsaf_window_t *win, lv_obj_t *field, uint32_t from, uint32_t to
     pointer(win, SDL_EVENT_MOUSE_BUTTON_DOWN, start);
     pointer(win, SDL_EVENT_MOUSE_MOTION, end);
     pointer(win, SDL_EVENT_MOUSE_BUTTON_UP, end);
+}
+
+static void gestures(lsaf_window_t *win, lv_obj_t *field)
+{
+    lv_textarea_set_text(field, "Đá chào thế giới\nabc");
+    lv_obj_update_layout(field);
+    lv_point_t start = letter(field, 4);
+    lv_point_t end = letter(field, 9);
+    pointer_clicks(win, SDL_EVENT_MOUSE_BUTTON_DOWN, start, 2);
+    assert(lsaf_textedit_copy(field));
+    clipboard("chào");
+    pointer(win, SDL_EVENT_MOUSE_MOTION, end);
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_UP, end);
+    assert(lsaf_textedit_copy(field));
+    clipboard("chào thế");
+    pointer_clicks(win, SDL_EVENT_MOUSE_BUTTON_DOWN, start, 3);
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_UP, start);
+    assert(lsaf_textedit_copy(field));
+    clipboard("Đá chào thế giới");
+    drag(win, field, 3, 3);
+    SDL_SetModState(SDL_KMOD_SHIFT);
+    drag(win, field, 7, 7);
+    SDL_SetModState(SDL_KMOD_NONE);
+    assert(lsaf_textedit_copy(field));
+    clipboard("chào");
+    assert(lv_textarea_get_cursor_click_pos(field));
+
+    lv_textarea_set_text(field, "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight");
+    lv_textarea_set_cursor_pos(field, 0);
+    lv_obj_update_layout(field);
+    lv_obj_scroll_to_y(field, 0, LV_ANIM_OFF);
+    start = letter(field, 0);
+    end = (lv_point_t){start.x, 120};
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_DOWN, start);
+    pointer(win, SDL_EVENT_MOUSE_MOTION, end);
+    int32_t before = lv_obj_get_scroll_y(field);
+    for (int i = 0; i < 6; i++) {
+        lv_timer_ready(lv_indev_get_read_timer(win->mouse));
+        lv_timer_handler();
+    }
+    assert(lv_obj_get_scroll_y(field) > before);
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_UP, end);
+    assert(lv_textarea_text_is_selected(field));
+
+    lv_obj_t *temporary = lv_textarea_create(lv_screen_active());
+    lv_textarea_set_text(temporary, "temporary");
+    lv_obj_update_layout(temporary);
+    start = letter(temporary, 1);
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_DOWN, start);
+    assert(win->drag.field == temporary);
+    lv_obj_delete(temporary);
+    pointer(win, SDL_EVENT_MOUSE_BUTTON_UP, start);
+    assert(!win->drag.field);
+    lv_group_focus_obj(field);
+}
+
+static void navigation(lsaf_window_t *win, lv_obj_t *field)
+{
+#ifdef SDL_PLATFORM_MACOS
+    const SDL_Keymod word = SDL_KMOD_ALT;
+#else
+    const SDL_Keymod word = SDL_KMOD_CTRL;
+#endif
+    lv_textarea_set_text(field, "Đá chào thế giới");
+    lv_textarea_set_cursor_pos(field, 7);
+    key(win, SDLK_LEFT, word | SDL_KMOD_SHIFT);
+    assert(lsaf_textedit_copy(field));
+    clipboard("chào");
+    key(win, SDLK_RIGHT, SDL_KMOD_SHIFT);
+    assert(lsaf_textedit_copy(field));
+    clipboard("hào");
+    key(win, SDLK_RIGHT, 0);
+    assert(!lv_textarea_text_is_selected(field) && lv_textarea_get_cursor_pos(field) == 7);
+    key(win, SDLK_BACKSPACE, word);
+    assert(!strcmp(lv_textarea_get_text(field), "Đá  thế giới"));
+    key(win, SDLK_DELETE, word);
+#ifdef SDL_PLATFORM_MACOS
+    assert(!strcmp(lv_textarea_get_text(field), "Đá  giới"));
+#else
+    assert(!strcmp(lv_textarea_get_text(field), "Đá thế giới"));
+#endif
+    lv_textarea_set_text(field, "aaaaaa\nb\naaaaaa");
+    lv_obj_update_layout(field);
+    lv_textarea_set_cursor_pos(field, 4);
+    key(win, SDLK_DOWN, SDL_KMOD_SHIFT);
+    assert(lv_textarea_get_cursor_pos(field) == 8);
+    key(win, SDLK_DOWN, SDL_KMOD_SHIFT);
+    assert(lv_textarea_get_cursor_pos(field) == 13);
+    assert(lsaf_textedit_copy(field));
+    clipboard("aa\nb\naaaa");
+    key(win, SDLK_HOME, 0);
+    assert(lv_textarea_get_cursor_pos(field) == 9);
+    key(win, SDLK_END, SDL_KMOD_SHIFT);
+    assert(lsaf_textedit_copy(field));
+    clipboard("aaaaaa");
+    key(win, SDLK_HOME, SHORTCUT);
+    assert(lv_textarea_get_cursor_pos(field) == 0);
+    key(win, SDLK_END, SHORTCUT | SDL_KMOD_SHIFT);
+    assert(lsaf_textedit_copy(field));
+    clipboard(lv_textarea_get_text(field));
+    key(win, SDLK_UP, 0);
+    key(win, SDLK_HOME, 0);
+    assert(lv_textarea_get_cursor_pos(field) == 7);
 }
 
 static void reject_bang(lv_event_t *event)
@@ -126,6 +238,9 @@ int main(void)
     key(win, SDLK_DELETE, 0);
     assert(!*lv_textarea_get_text(field));
 
+    navigation(win, field);
+    gestures(win, field);
+    assert(SDL_SetClipboardText("a\r\nb\rc"));
     lv_textarea_set_text(field, "old");
     lv_obj_add_event_cb(field, reject_bang, LV_EVENT_INSERT, NULL);
     lsaf_textedit_select_all(field);

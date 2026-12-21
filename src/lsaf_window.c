@@ -8,7 +8,7 @@ static void free_window(lsaf_window_t *win)
     if (win == main_window) main_window = NULL;
     lsaf_sdl_ime_window_closed(win->window);
     lv_indev_delete(win->keyboard);
-    lv_indev_delete(win->mouse);
+    lsaf_sdl_mouse_destroy(win);
     lv_group_delete(win->group);
     lv_display_delete(win->display);
     SDL_DestroyTexture(win->texture);

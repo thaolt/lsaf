@@ -4,6 +4,15 @@
 #include "lsaf.h"
 #include <SDL3/SDL.h>
 
+typedef struct {
+    lv_obj_t *field;
+    lv_point_t origin;
+    uint32_t first, end;
+    lv_dir_t scroll_dir;
+    Uint8 clicks;
+    bool shift, touch;
+} text_drag_t;
+
 struct lsaf_window {
     SDL_Window *window;
     SDL_WindowID id;
@@ -15,6 +24,8 @@ struct lsaf_window {
     lv_indev_t *mouse;
     lv_point_t mouse_position;
     lv_indev_state_t mouse_state;
+    text_drag_t drag;
+    SDL_Cursor *text_cursor;
     lv_indev_t *keyboard;
     uint32_t key;
     lv_indev_state_t key_state;
@@ -22,6 +33,9 @@ struct lsaf_window {
     lsaf_window_t *next;
 };
 
+void lsaf_textedit_press(lsaf_window_t *win, lv_obj_t *field);
+void lsaf_textedit_drag(lsaf_window_t *win);
+void lsaf_sdl_mouse_destroy(lsaf_window_t *win);
 void lsaf_textedit_enable(lv_obj_t *field);
 bool lsaf_textedit_key(lv_obj_t *field, const SDL_KeyboardEvent *key);
 bool lsaf_textedit_insert(lv_obj_t *field, const char *text);

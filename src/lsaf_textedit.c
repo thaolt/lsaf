@@ -201,6 +201,149 @@ bool lsaf_textedit_paste(lv_obj_t *field)
     return ok;
 }
 
+static uint32_t anchor_at(selection_t range, uint32_t cursor)
+{
+    if (!range.end) return cursor;
+    return cursor == range.first ? range.end : range.first;
+}
+
+static void select_to(lv_obj_t *field, uint32_t anchor, uint32_t cursor)
+{
+    /* Repositioning after a vertical move would discard LVGL's preferred x. */
+    if (lv_textarea_get_cursor_pos(field) != cursor)
+        lv_textarea_set_cursor_pos(field, cursor);
+    if (anchor == cursor) {
+        lv_textarea_clear_selection(field);
+        return;
+    }
+    if (!lv_textarea_get_text_selection(field)) lsaf_textedit_enable(field);
+    lv_obj_t *label = lv_textarea_get_label(field);
+    lv_label_set_text_selection_start(label, SDL_min(anchor, cursor));
+    lv_label_set_text_selection_end(label, SDL_max(anchor, cursor));
+}
+
+enum token { SPACE, WORD, PUNCT };
+
+static enum token classify(Uint32 c)
+{
+    if (c <= ' ' || c == 0xa0 || (c >= 0x2000 && c <= 0x200a) || c == 0x202f || c == 0x3000)
+        return SPACE;
+    if (c < 128) return SDL_isalnum((int)c) || c == '_' ? WORD : PUNCT;
+    return (c >= 0x2010 && c <= 0x206f) ? PUNCT : WORD;
+}
+
+/* Expand over adjacent characters of one kind without indexing UTF-8 bytes
+ * with a character offset. Passwords always behave as one opaque word. */
+static selection_t token_at(lv_obj_t *field, uint32_t pos)
+{
+    const char *text = lv_textarea_get_text(field);
+    uint32_t length = (uint32_t)SDL_utf8strlen(text);
+    if (!length || lv_textarea_get_password_mode(field)) return (selection_t){0, length};
+    if (pos >= length) pos = length - 1;
+    const char *left = advance(text, pos);
+    const char *right = left;
+    enum token kind = classify(SDL_StepUTF8(&right, NULL));
+    selection_t range = {pos, pos + 1};
+    while (left > text && classify(SDL_StepBackUTF8(text, &left)) == kind) range.first--;
+    while (*right && classify(SDL_StepUTF8(&right, NULL)) == kind) range.end++;
+    return range;
+}
+
+static uint32_t word_edge(lv_obj_t *field, uint32_t pos, bool forward)
+{
+    const char *text = lv_textarea_get_text(field);
+    uint32_t length = (uint32_t)SDL_utf8strlen(text);
+    if (lv_textarea_get_password_mode(field)) return forward ? length : 0;
+    if (!forward) {
+        const char *p = advance(text, pos);
+        while (pos && classify(SDL_StepBackUTF8(text, &p)) == SPACE) pos--;
+        return pos ? token_at(field, pos - 1).first : 0;
+    }
+#ifdef SDL_PLATFORM_MACOS
+    const char *p = advance(text, pos);
+    while (*p && classify(SDL_StepUTF8(&p, NULL)) == SPACE) pos++;
+    return pos < length ? token_at(field, pos).end : length;
+#else
+    if (pos >= length) return length;
+    pos = token_at(field, pos).end;
+    const char *p = advance(text, pos);
+    while (*p && classify(SDL_StepUTF8(&p, NULL)) == SPACE) pos++;
+    return pos;
+#endif
+}
+
+static selection_t visual_line(lv_obj_t *field, uint32_t pos)
+{
+    lv_obj_t *label = lv_textarea_get_label(field);
+    lv_point_t point;
+    lv_label_get_letter_pos(label, pos, &point);
+    point.y += lv_font_get_line_height(lv_obj_get_style_text_font(label, LV_PART_MAIN)) / 2;
+    point.x = -LV_COORD_MAX / 2;
+    uint32_t first = lv_label_get_letter_on(label, &point, true);
+    point.x = LV_COORD_MAX / 2;
+    uint32_t end = lv_label_get_letter_on(label, &point, true);
+    return (selection_t){first, end};
+}
+
+static bool navigate(lv_obj_t *field, const SDL_KeyboardEvent *key, selection_t range)
+{
+#ifdef SDL_PLATFORM_MACOS
+    bool word = key->mod & SDL_KMOD_ALT;
+    bool command = key->mod & SDL_KMOD_GUI;
+    bool document = command;
+#else
+    bool word = (key->mod & SDL_KMOD_CTRL) && !(key->mod & (SDL_KMOD_ALT | SDL_KMOD_MODE));
+    bool command = false;
+    bool document = word;
+#endif
+    bool extend = key->mod & SDL_KMOD_SHIFT;
+    uint32_t pos = lv_textarea_get_cursor_pos(field);
+    uint32_t anchor = anchor_at(range, pos);
+    uint32_t dest;
+    bool forward = key->key == SDLK_RIGHT || key->key == SDLK_DELETE;
+    switch (key->key) {
+        case SDLK_BACKSPACE:
+        case SDLK_DELETE:
+            if (range.end || (!word && !command)) return false;
+            if (command) {
+                selection_t line = visual_line(field, pos);
+                dest = forward ? line.end : line.first;
+            } else dest = word_edge(field, pos, forward);
+            if (dest != pos) erase(field, (selection_t){SDL_min(dest, pos), SDL_max(dest, pos)});
+            return true;
+        case SDLK_LEFT:
+        case SDLK_RIGHT:
+            if (command) {
+                selection_t line = visual_line(field, pos);
+                dest = forward ? line.end : line.first;
+            } else if (word) dest = word_edge(field, pos, forward);
+            else if (!extend && range.end) dest = forward ? range.end : range.first;
+            else if (forward) dest = pos + (*advance(lv_textarea_get_text(field), pos) != 0);
+            else dest = pos ? pos - 1 : 0;
+            break;
+        case SDLK_HOME:
+        case SDLK_END:
+            if (document) dest = key->key == SDLK_HOME ? 0 : SDL_utf8strlen(lv_textarea_get_text(field));
+            else {
+                selection_t line = visual_line(field, pos);
+                dest = key->key == SDLK_HOME ? line.first : line.end;
+            }
+            break;
+        case SDLK_UP:
+        case SDLK_DOWN:
+            if (command) dest = key->key == SDLK_UP ? 0 : SDL_utf8strlen(lv_textarea_get_text(field));
+            else {
+                if (key->key == SDLK_UP) lv_textarea_cursor_up(field);
+                else lv_textarea_cursor_down(field);
+                dest = lv_textarea_get_cursor_pos(field);
+            }
+            break;
+        default: return false;
+    }
+    select_to(field, extend ? anchor : dest, dest);
+    return true;
+}
+
 bool lsaf_textedit_key(lv_obj_t *field, const SDL_KeyboardEvent *key)
 {
 #ifdef SDL_PLATFORM_MACOS
@@ -222,23 +365,13 @@ bool lsaf_textedit_key(lv_obj_t *field, const SDL_KeyboardEvent *key)
         lv_textarea_clear_selection(field);
         return true;
     }
+    if (navigate(field, key, range)) return true;
     if (!range.end) return false;
     switch (key->key) {
         case SDLK_BACKSPACE:
         case SDLK_DELETE:
             erase(field, range);
             return true;
-        case SDLK_LEFT:
-        case SDLK_RIGHT:
-            lv_textarea_clear_selection(field);
-            lv_textarea_set_cursor_pos(field, key->key == SDLK_LEFT ? range.first : range.end);
-            return true;
-        case SDLK_HOME:
-        case SDLK_END:
-        case SDLK_UP:
-        case SDLK_DOWN:
-            lv_textarea_clear_selection(field);
-            break;
         case SDLK_RETURN:
         case SDLK_KP_ENTER:
             if (lv_textarea_get_one_line(field)) break;
@@ -247,4 +380,98 @@ bool lsaf_textedit_key(lv_obj_t *field, const SDL_KeyboardEvent *key)
         default: break;
     }
     return false;
+}
+
+static uint32_t hit(lv_obj_t *field, lv_point_t point)
+{
+    lv_obj_t *label = lv_textarea_get_label(field);
+    lv_area_t coords;
+    lv_obj_get_coords(label, &coords);
+    point.x -= coords.x1;
+    point.y -= coords.y1;
+    return lv_label_get_letter_on(label, &point, true);
+}
+
+static selection_t unit_at(lv_obj_t *field, uint32_t pos, Uint8 clicks)
+{
+    if (clicks == 2) return token_at(field, pos);
+    if (clicks >= 3) {
+        selection_t line = visual_line(field, pos);
+        /* A soft wrap ends on the last glyph. Include it in the selection. */
+        const char *end = advance(lv_textarea_get_text(field), line.end);
+        if (*end && *end != '\n' && *end != '\r') line.end++;
+        return line;
+    }
+    return (selection_t){pos, pos};
+}
+
+static void cancel_deleted_drag(lv_event_t *event)
+{
+    text_drag_t *drag = lv_event_get_user_data(event);
+    drag->field = NULL;
+}
+
+void lsaf_textedit_press(lsaf_window_t *win, lv_obj_t *field)
+{
+    if (!editable(field) || !lv_textarea_get_cursor_click_pos(field)) return;
+    text_drag_t *drag = &win->drag;
+    lsaf_textedit_enable(field);
+    if (drag->touch || lv_obj_get_group(field) != win->group) {
+        lv_textarea_clear_selection(field);
+        return;
+    }
+
+    /* Let the driver own the mouse gesture through release. Native touch
+     * selection and scrolling stay with LVGL. */
+    lv_obj_add_event_cb(field, cancel_deleted_drag, LV_EVENT_DELETE, drag);
+    drag->field = field;
+    drag->origin = win->mouse_position;
+    drag->scroll_dir = lv_obj_get_scroll_dir(field);
+    lv_obj_set_scroll_dir(field, LV_DIR_NONE);
+    lv_textarea_set_cursor_click_pos(field, false);
+    if (drag->shift) {
+        drag->clicks = 1;
+        drag->first = drag->end = anchor_at(selection(field), lv_textarea_get_cursor_pos(field));
+    } else {
+        selection_t unit = unit_at(field, hit(field, drag->origin), drag->clicks);
+        drag->first = unit.first;
+        drag->end = unit.end;
+    }
+}
+
+static lv_point_t scroll_drag(lv_obj_t *field, lv_point_t point)
+{
+    lv_area_t area;
+    lv_obj_get_content_coords(field, &area);
+    lv_point_t edge = {SDL_clamp(point.x, area.x1, area.x2), SDL_clamp(point.y, area.y1, area.y2)};
+    if (point.x != edge.x || point.y != edge.y) {
+        lv_obj_stop_scroll_anim(field);
+        lv_obj_scroll_by_bounded(field, SDL_clamp(edge.x - point.x, -16, 16),
+                                 SDL_clamp(edge.y - point.y, -16, 16), LV_ANIM_OFF);
+    }
+    return edge;
+}
+
+void lsaf_textedit_drag(lsaf_window_t *win)
+{
+    text_drag_t *drag = &win->drag;
+    lv_obj_t *field = drag->field;
+    if (!field) return;
+    bool active = !win->closing && lv_group_get_focused(win->group) == field && editable(field);
+    if (active) {
+        lv_point_t point = win->mouse_position;
+        if (point.x != drag->origin.x || point.y != drag->origin.y)
+            point = scroll_drag(field, point);
+        if (!drag->field) return;
+        uint32_t length = (uint32_t)SDL_utf8strlen(lv_textarea_get_text(field));
+        selection_t unit = unit_at(field, hit(field, point), drag->clicks);
+        if (unit.first < drag->first) select_to(field, SDL_min(length, drag->end), unit.first);
+        else select_to(field, SDL_min(length, drag->first), unit.end);
+    }
+    if (drag->field && (!active || win->mouse_state == LV_INDEV_STATE_RELEASED)) {
+        lv_obj_remove_event_cb_with_user_data(field, cancel_deleted_drag, drag);
+        drag->field = NULL;
+        lv_textarea_set_cursor_click_pos(field, true);
+        lv_obj_set_scroll_dir(field, drag->scroll_dir);
+    }
 }

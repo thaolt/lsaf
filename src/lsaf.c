@@ -23,6 +23,7 @@ static SDL_WindowID event_window_id(const SDL_Event *event)
         case SDL_EVENT_WINDOW_EXPOSED:
         case SDL_EVENT_WINDOW_RESTORED:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
         case SDL_EVENT_WINDOW_FOCUS_LOST: return event->window.windowID;
         default:                          return 0;
     }

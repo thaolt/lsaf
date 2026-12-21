@@ -259,6 +259,26 @@ window. Select text by dragging, then type or paste to replace it.
 Backspace and Delete erase the selection. Escape cancels composition first,
 then clears selection. Left and Right collapse a selection to either end.
 
+Hold Shift while moving the caret to extend the selection. Up and Down retain
+the preferred horizontal position across short lines. Home and End move to
+the edges of the current visual line.
+
+| Action | Linux and Windows | macOS |
+| --- | --- | --- |
+| Move by word | Ctrl+Left/Right | Option+Left/Right |
+| Delete by word | Ctrl+Backspace/Delete | Option+Backspace/Delete |
+| Move to document start or end | Ctrl+Home/End | Cmd+Up/Down |
+| Move to line start or end | Home/End | Cmd+Left/Right |
+
+Double-click a word or triple-click a line, then drag to extend by whole
+words or lines. Shift+click extends from the current anchor. Drag beyond
+the field to scroll. Right-click leaves the selection intact. Touch input
+continues to use LVGL's gestures.
+
+Word movement groups letters, digits and underscores, including Vietnamese
+letters. It uses simple character classes and treats passwords as a single
+word. Languages requiring dictionary-based word breaks may select larger runs.
+
 | Action | Linux and Windows | macOS | Toolbar API |
 | --- | --- | --- | --- |
 | Select all | Ctrl+A | Cmd+A | `lsaf_textedit_select_all(field)` |
