@@ -60,9 +60,7 @@ static void dispatch(SDL_Event *event)
         return;
     }
     lsaf_context_t previous = lsaf_enter_window(win);
-#ifdef __ANDROID__
     SDL_ConvertEventToRenderCoordinates(win->renderer, event);
-#endif
     lsaf_sdl_mouse_process_event(win, event);
     lsaf_sdl_keyboard_process_event(win, event);
     lsaf_leave_window(win, previous);

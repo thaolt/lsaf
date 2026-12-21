@@ -11,7 +11,9 @@
 typedef struct lsaf_window lsaf_window_t;
 
 bool lsaf_init(const char *title, int width, int height);
-/* Request resizing at creation so Android follows user orientation from launch. */
+/* Native-pixel rendering. Android follows user orientation from launch.
+ * Use lv_dpx(n) for positive sizes on the current display, including font
+ * sizes. Percentages and LV_SIZE_CONTENT already adapt to the display. */
 bool lsaf_init_resizable(const char *title, int width, int height);
 void lsaf_run(void);
 void lsaf_deinit(void);
@@ -66,8 +68,11 @@ void lsaf_window_make_current(lsaf_window_t *window);
 
 lv_display_t *lsaf_window_get_display(lsaf_window_t *window);
 
-/* Opt in to following the window size. Android uses density-adjusted logical
- * dimensions. Disabling freezes the current layout. Fixed size by default. */
+/* Convert a logical length to native pixels for a specific window.
+ * Legacy fixed-size windows retain their original pixel units. */
+int lsaf_window_dp(lsaf_window_t *window, int units);
+
+/* Opt in to following the render output size. Disabling freezes the layout. */
 bool lsaf_window_set_resizable(lsaf_window_t *window, bool enabled);
 
 void lsaf_window_set_title(lsaf_window_t *window, const char *title);

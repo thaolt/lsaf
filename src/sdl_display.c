@@ -7,9 +7,11 @@ static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *data)
     int pitch = lv_display_get_horizontal_resolution(display) * sizeof(uint32_t);
     SDL_UpdateTexture(win->texture, NULL, data, pitch);
 #ifdef __ANDROID__
-    /* TODO: Match the letterbox color to the active LVGL screen background. */
-    SDL_SetRenderDrawColor(win->renderer, 245, 245, 245, 255);
-    SDL_RenderClear(win->renderer);
+    if (!win->resizable) {
+        /* TODO: Match the letterbox color to the active LVGL screen background. */
+        SDL_SetRenderDrawColor(win->renderer, 245, 245, 245, 255);
+        SDL_RenderClear(win->renderer);
+    }
 #endif
     SDL_RenderTexture(win->renderer, win->texture, NULL, NULL);
     SDL_RenderPresent(win->renderer);
@@ -22,14 +24,14 @@ bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, i
         return false;
     }
 
-    SDL_WindowFlags flags = win->resizable ? SDL_WINDOW_RESIZABLE : 0;
+    SDL_WindowFlags flags = win->resizable ? (SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY) : 0;
     if (!SDL_CreateWindowAndRenderer(title, width, height, flags, &win->window, &win->renderer)) {
         SDL_Log("%s", SDL_GetError());
         return false;
     }
 
 #ifdef __ANDROID__
-    if (!SDL_SetRenderLogicalPresentation(win->renderer, width, height, SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
+    if (!win->resizable && !SDL_SetRenderLogicalPresentation(win->renderer, width, height, SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
         SDL_Log("Cannot scale the display: %s", SDL_GetError());
         return false;
     }
@@ -43,6 +45,14 @@ bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, i
         SDL_Log("SDL renderer VSync: %d", vsync);
     }
 
+    if (win->resizable) {
+        int w, h;
+        if (SDL_GetRenderOutputSize(win->renderer, &w, &h) && w > 0 && h > 0) {
+            if ((uint64_t)w * h > UINT32_MAX / sizeof(uint32_t)) return false;
+            width = w;
+            height = h;
+        }
+    }
     win->texture = SDL_CreateTexture(win->renderer, SDL_PIXELFORMAT_XRGB8888,
                                      SDL_TEXTUREACCESS_STREAMING, width, height);
     uint32_t size = (uint32_t)((uint64_t)width * height * sizeof(uint32_t));
@@ -65,22 +75,30 @@ bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, i
     return true;
 }
 
+/* LVGL defines one density-independent unit at 160 DPI. SDL already
+ * combines the pixel density and the user's preferred display scale. */
+static void update_density(lsaf_window_t *win)
+{
+    float scale = SDL_GetWindowDisplayScale(win->window);
+    int dpi = scale > 0 ? (int)SDL_lroundf(160 * scale) : 160;
+    if (dpi == win->dpi) return;
+    win->dpi = dpi;
+    lv_display_set_dpi(win->display, dpi);
+    lv_indev_set_scroll_limit(win->mouse, LV_MIN(255, lv_display_dpx(win->display, LV_INDEV_DEF_SCROLL_LIMIT)));
+    SDL_Log("LSAF native display: %dx%d at %d DPI", lv_display_get_horizontal_resolution(win->display),
+            lv_display_get_vertical_resolution(win->display), dpi);
+}
+
 void lsaf_sdl_display_resize(lsaf_window_t *win)
 {
     int width, height;
-    if (!SDL_GetWindowSize(win->window, &width, &height)) return;
-#ifdef __ANDROID__
-    float scale = SDL_GetWindowDisplayScale(win->window);
-    if (scale > 0) {
-        width = SDL_lroundf(width / scale);
-        height = SDL_lroundf(height / scale);
-    }
-#endif
+    if (!SDL_GetRenderOutputSize(win->renderer, &width, &height)) return;
     if (width <= 0 || height <= 0 || (uint64_t)width * height > UINT32_MAX / sizeof(uint32_t)) return;
 
     lv_display_t *display = win->display;
     if (width == lv_display_get_horizontal_resolution(display) &&
         height == lv_display_get_vertical_resolution(display)) {
+        update_density(win);
         lv_obj_invalidate(lv_display_get_screen_active(display));
         return;
     }
@@ -93,10 +111,8 @@ void lsaf_sdl_display_resize(lsaf_window_t *win)
     lv_draw_buf_t *buffer = pixels && texture ?
         lv_draw_buf_import(lv_draw_buf_get_default_interface(), pixels, size, width, height,
                            LV_COLOR_FORMAT_XRGB8888, width * sizeof(uint32_t), 0) : NULL;
-    if (!buffer || !SDL_SetRenderLogicalPresentation(win->renderer, width, height,
-                                                      SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
+    if (!buffer) {
         SDL_Log("Cannot resize display to %dx%d", width, height);
-        if (buffer) lv_draw_buf_destroy(buffer);
         if (texture) SDL_DestroyTexture(texture);
         SDL_free(pixels);
         return;
@@ -111,6 +127,7 @@ void lsaf_sdl_display_resize(lsaf_window_t *win)
     win->pixels = pixels;
 
     lsaf_context_t previous = lsaf_enter_window(win);
+    update_density(win);
     lv_display_set_resolution(display, width, height);
     lsaf_leave_window(win, previous);
 }
@@ -121,6 +138,10 @@ bool lsaf_window_set_resizable(lsaf_window_t *win, bool enabled)
 #ifndef __ANDROID__
     if (!SDL_SetWindowResizable(win->window, enabled)) return false;
 #endif
+    if (!SDL_SetRenderLogicalPresentation(win->renderer,
+            lv_display_get_horizontal_resolution(win->display),
+            lv_display_get_vertical_resolution(win->display),
+            enabled ? SDL_LOGICAL_PRESENTATION_DISABLED : SDL_LOGICAL_PRESENTATION_LETTERBOX)) return false;
     win->resizable = enabled;
     if (enabled) lsaf_sdl_display_resize(win);
     return true;

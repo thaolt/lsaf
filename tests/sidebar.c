@@ -34,8 +34,14 @@ int main(void)
 {
     SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "offscreen", SDL_HINT_OVERRIDE);
     SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE);
-    assert(lsaf_init("Sidebar checks", 480, 320));
+    assert(lsaf_init_resizable("Sidebar checks", 480, 320));
     lsaf_window_t *win = lsaf_window_get_main();
+    int width, height;
+    assert(SDL_GetRenderOutputSize(win->renderer, &width, &height));
+    assert(lv_display_get_horizontal_resolution(win->display) == width);
+    assert(lv_display_get_vertical_resolution(win->display) == height);
+    assert(lsaf_window_dp(win, 16) == lv_dpx(16));
+    assert(lsaf_window_dp(win, 0) == 0);
     lv_obj_t *screen = lv_screen_active();
     lv_obj_t *outer = box(screen, 160);
     box(outer, 400);

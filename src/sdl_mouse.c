@@ -149,6 +149,7 @@ static int wheel_pixels(float *fraction, float delta)
 static void wheel(lsaf_window_t *win, const SDL_MouseWheelEvent *event)
 {
     float sign = event->direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1;
+    sign *= win->dpi ? win->dpi / 160.0f : 1.0f;
     int dx = wheel_pixels(&win->wheel_x, -sign * event->x);
     int dy = wheel_pixels(&win->wheel_y, sign * event->y);
     lv_point_t point = {event->mouse_x, event->mouse_y};
@@ -238,7 +239,7 @@ void lsaf_sdl_mouse_process_event(lsaf_window_t *win, const SDL_Event *event)
     if (drag->field && drag->tap_pending) {
         int32_t dx = win->mouse_position.x - drag->origin.x;
         int32_t dy = win->mouse_position.y - drag->origin.y;
-        int32_t tolerance = drag->touch ? 10 : 4;
+        int32_t tolerance = lsaf_window_dp(win, drag->touch ? 10 : 4);
         if (dx * dx + dy * dy > tolerance * tolerance) drag->tap_pending = false;
     }
     read_pointer(win);

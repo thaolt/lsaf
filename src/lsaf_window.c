@@ -88,6 +88,12 @@ lv_display_t *lsaf_window_get_display(lsaf_window_t *window)
     return window->display;
 }
 
+int lsaf_window_dp(lsaf_window_t *window, int units)
+{
+    if (!window->dpi) return units;
+    return (int)SDL_lroundf(units * (window->dpi / 160.0f));
+}
+
 void lsaf_window_set_title(lsaf_window_t *window, const char *title)
 {
     SDL_SetWindowTitle(window->window, title);

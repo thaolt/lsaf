@@ -72,7 +72,7 @@ static void size_panel(lsaf_sidebar_t *bar)
     lv_obj_set_width(bar->host, docked ? bar->width : LV_PCT(100));
     lv_obj_set_width(bar->content, drawer ? bar->width : LV_PCT(100));
     lv_obj_set_style_max_width(bar->content, LV_PCT(100), 0);
-    lv_obj_set_style_shadow_width(bar->content, drawer ? 30 : 0, 0);
+    lv_obj_set_style_shadow_width(bar->content, drawer ? lsaf_window_dp(bar->window, 30) : 0, 0);
 }
 
 lsaf_sidebar_t *lsaf_sidebar_create(lsaf_window_t *window, lv_dir_t edge)
@@ -83,7 +83,7 @@ lsaf_sidebar_t *lsaf_sidebar_create(lsaf_window_t *window, lv_dir_t edge)
     bar->window = window;
     bar->edge = edge;
     bar->open = true;
-    bar->width = 240;
+    bar->width = lsaf_window_dp(window, 240);
     bar->host = lv_obj_create(lv_display_get_screen_active(window->display));
     lv_obj_remove_style_all(bar->host);
     lv_obj_set_height(bar->host, LV_PCT(100));

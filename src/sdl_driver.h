@@ -28,6 +28,7 @@ struct lsaf_window {
     lv_indev_state_t key_state;
     bool closing;
     bool resizable;
+    int dpi;
     lsaf_window_t *next;
 };
 

@@ -42,7 +42,7 @@ bool lsaf_set_default_font(const lv_font_t *font)
     if (!lv_is_initialized()) return false;
     lsaf_window_t *win = lsaf_window_get_current();
     if (!win || lv_display_get_theme(win->display) != lv_theme_default_get()) return false;
-    if (!font) font = lsaf_font(LSAF_FONT_SANS, 15);
+    if (!font) font = lsaf_font(LSAF_FONT_SANS, win->dpi ? lv_display_dpx(win->display, 15) : 15);
     if (!font) return false;
 
     /* LVGL shares this theme across displays and refreshes its styles in place. */
