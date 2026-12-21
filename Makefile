@@ -4,7 +4,16 @@ ANDROID_PROJECTS := samples/login samples/calculator samples/font samples/texted
 include mk/lsaf.mk
 
 ifeq ($(PLATFORM),linux)
-.PHONY: test-textedit
+UCD ?= /usr/share/unicode/ucd
+.PHONY: test-textedit test-graphemes
+test-graphemes: $(BUILD)/test-graphemes
+	$< < "$(UCD)/auxiliary/GraphemeBreakTest.txt"
+
+$(BUILD)/test-graphemes: tests/graphemes.c src/textedit/grapheme.c src/textedit/grapheme_data.h src/textedit/textedit.h $(CONFIG)
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $< $(LDLIBS) -o $@
+
+
 test-textedit: $(BUILD)/test-textedit
 	SDL_VIDEO_DRIVER=offscreen SDL_RENDER_DRIVER=software $<
 

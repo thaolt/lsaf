@@ -352,6 +352,73 @@ static void context_menu(lsaf_window_t *win, lv_obj_t *field)
     assert(!win->menu);
 }
 
+static void grapheme_checks(lsaf_window_t *win, lv_obj_t *field)
+{
+    static const char *const clusters[] = {
+        "a\u0306\u0301", "👍🏽", "🇻🇳", "👨‍👩‍👧", "1\ufe0f\u20e3", "क्ष", "각"
+    };
+    lsaf_sdl_ime_sync(win->window, field);
+    for (size_t i = 0; i < SDL_arraysize(clusters); i++) {
+        char text[96];
+        SDL_snprintf(text, sizeof(text), "X%sY", clusters[i]);
+        uint32_t end = 1 + SDL_utf8strlen(clusters[i]);
+        lv_textarea_set_text(field, text);
+        lv_textarea_set_cursor_pos(field, 1);
+        key(win, SDLK_RIGHT, 0);
+        assert(lv_textarea_get_cursor_pos(field) == end);
+        key(win, SDLK_LEFT, SDL_KMOD_SHIFT);
+        assert(lv_textarea_get_cursor_pos(field) == 1);
+        assert(lsaf_textedit_copy(field));
+        clipboard(clusters[i]);
+        input(win, false, "!");
+        assert(!strcmp(lv_textarea_get_text(field), "X!Y"));
+        assert(lsaf_textedit_undo(field));
+        assert(!strcmp(lv_textarea_get_text(field), text));
+        assert(lsaf_textedit_copy(field));
+        clipboard(clusters[i]);
+        key(win, SDLK_RIGHT, 0);
+        key(win, SDLK_BACKSPACE, 0);
+        assert(!strcmp(lv_textarea_get_text(field), "XY"));
+        assert(lsaf_textedit_undo(field));
+        assert(lv_textarea_get_cursor_pos(field) == end);
+        key(win, SDLK_LEFT, 0);
+        key(win, SDLK_DELETE, 0);
+        assert(!strcmp(lv_textarea_get_text(field), "XY"));
+        assert(lsaf_textedit_undo(field));
+        assert(lsaf_textedit_redo(field));
+        assert(!strcmp(lv_textarea_get_text(field), "XY"));
+    }
+
+    lv_textarea_set_text(field, "Xa\u0306\u0301Y");
+    drag(win, field, 1, 4);
+    assert(lsaf_textedit_copy(field));
+    clipboard("a\u0306\u0301");
+    lsaf_textedit_select_all(field);
+    lsaf_menu_open(win, field, letter(field, 1), true);
+    drag_handle(win, 0, 1);
+    drag_handle(win, 1, 4);
+    choose(win, 1);
+    clipboard("a\u0306\u0301");
+
+    /* A partial range from native selection must expand before copy or cut. */
+    lv_textarea_set_text(field, "Xa\u0306\u0301Y");
+    lv_obj_t *label = lv_textarea_get_label(field);
+    lv_label_set_text_selection_start(label, 2);
+    lv_label_set_text_selection_end(label, 3);
+    assert(lsaf_textedit_cut(field));
+    clipboard("a\u0306\u0301");
+    assert(!strcmp(lv_textarea_get_text(field), "XY"));
+    assert(lsaf_textedit_undo(field));
+    assert(lv_label_get_text_selection_start(label) == 1);
+    assert(lv_label_get_text_selection_end(label) == 4);
+
+    lv_textarea_set_text(field, "");
+    lv_textarea_set_max_length(field, 3);
+    input(win, false, "xa\u0306\u0301");
+    assert(!strcmp(lv_textarea_get_text(field), "x"));
+    lv_textarea_set_max_length(field, 0);
+}
+
 static void history_checks(lsaf_window_t *win, lv_obj_t *field)
 {
     lv_textarea_set_text(field, "");
@@ -472,6 +539,7 @@ int main(void)
     gestures(win, field);
     context_menu(win, field);
     history_checks(win, field);
+    grapheme_checks(win, field);
     assert(SDL_SetClipboardText("a\r\nb\rc"));
     lv_textarea_set_text(field, "old");
     lv_obj_add_event_cb(field, reject_bang, LV_EVENT_INSERT, NULL);

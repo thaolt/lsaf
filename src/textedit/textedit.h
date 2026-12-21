@@ -52,6 +52,10 @@ void lsaf_handles_drag(lsaf_window_t *win, bool released);
 selection_t lsaf_visual_line(lv_obj_t *field, uint32_t pos);
 bool lsaf_navigate(lv_obj_t *field, const SDL_KeyboardEvent *key, selection_t range);
 
+/* grapheme.c */
+selection_t lsaf_grapheme(const char *text, uint32_t pos);
+uint32_t lsaf_snap(const char *text, uint32_t pos, bool forward);
+
 /* utf8.c */
 const char *lsaf_utf8_advance(const char *s, uint32_t count);
 bool lsaf_utf8_is_space(const char *text);

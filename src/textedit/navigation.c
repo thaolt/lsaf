@@ -24,6 +24,7 @@ bool lsaf_navigate(lv_obj_t *field, const SDL_KeyboardEvent *key, selection_t ra
     bool command = false;
     bool document = word;
 #endif
+    const char *text = lv_textarea_get_text(field);
     bool extend = key->mod & SDL_KMOD_SHIFT;
     uint32_t pos = lv_textarea_get_cursor_pos(field);
     uint32_t anchor = lsaf_selection_anchor(range, pos);
@@ -32,11 +33,20 @@ bool lsaf_navigate(lv_obj_t *field, const SDL_KeyboardEvent *key, selection_t ra
     switch (key->key) {
         case SDLK_BACKSPACE:
         case SDLK_DELETE:
-            if (range.end || (!word && !command)) return false;
+            if (range.end) return false;
+            if (!word && !command) {
+                if (!forward && !pos) return false;
+                selection_t glyph = lsaf_grapheme(text, forward ? pos : pos - 1);
+                /* Preserve LVGL key dispatch for ordinary single-code-point edits. */
+                if (glyph.end - glyph.first <= 1) return false;
+                lsaf_textedit_erase(field, glyph);
+                return true;
+            }
             if (command) {
                 selection_t line = lsaf_visual_line(field, pos);
                 dest = forward ? line.end : line.first;
             } else dest = lsaf_word_edge(field, pos, forward);
+            dest = lsaf_snap(text, dest, forward);
             if (dest != pos) lsaf_textedit_erase(field, (selection_t){SDL_min(dest, pos), SDL_max(dest, pos)});
             return true;
         case SDLK_LEFT:
@@ -46,8 +56,8 @@ bool lsaf_navigate(lv_obj_t *field, const SDL_KeyboardEvent *key, selection_t ra
                 dest = forward ? line.end : line.first;
             } else if (word) dest = lsaf_word_edge(field, pos, forward);
             else if (!extend && range.end) dest = forward ? range.end : range.first;
-            else if (forward) dest = pos + (*lsaf_utf8_advance(lv_textarea_get_text(field), pos) != 0);
-            else dest = pos ? pos - 1 : 0;
+            else if (forward) dest = lsaf_grapheme(text, pos).end;
+            else dest = pos ? lsaf_grapheme(text, pos - 1).first : 0;
             break;
         case SDLK_HOME:
         case SDLK_END:
@@ -68,6 +78,7 @@ bool lsaf_navigate(lv_obj_t *field, const SDL_KeyboardEvent *key, selection_t ra
             break;
         default: return false;
     }
+    dest = lsaf_snap(text, dest, dest > pos);
     lsaf_history_break_group(field);
     lsaf_select_to(field, extend ? anchor : dest, dest);
     return true;

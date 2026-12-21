@@ -111,6 +111,17 @@ static bool insert(lv_obj_t *field, const char *text)
     selection_t range = lsaf_selection(field);
     char *buf = prepare(field, text);
     if (!buf) return false;
+    /* LVGL counts code points. Truncate a paste at a whole cluster before
+     * deleting the current selection, including when nothing will fit. */
+    uint32_t limit = lv_textarea_get_max_length(field);
+    if (limit) {
+        uint32_t kept = SDL_utf8strlen(lv_textarea_get_text(field)) - (range.end - range.first);
+        uint32_t room = limit > kept ? limit - kept : 0;
+        if (SDL_utf8strlen(buf) > room) {
+            uint32_t count = lsaf_snap(buf, room, false);
+            buf[lsaf_utf8_advance(buf, count) - buf] = 0;
+        }
+    }
     if (!*buf) {
         SDL_free(buf);
         return false;
@@ -151,6 +162,11 @@ bool lsaf_textedit_insert(lv_obj_t *field, const char *text, edit_kind_t kind)
 {
     lsaf_history_t *h = lsaf_history_begin(field);
     bool ok = insert(field, text);
+    if (ok) {
+        uint32_t cursor = lv_textarea_get_cursor_pos(field);
+        uint32_t next = lsaf_snap(lv_textarea_get_text(field), cursor, true);
+        if (next != cursor) lv_textarea_set_cursor_pos(field, next);
+    }
     lsaf_history_end(h, field, kind);
     return ok;
 }

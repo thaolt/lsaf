@@ -308,8 +308,11 @@ Password fields skip history. Setting text directly through LVGL resets it.
 
 The clipboard functions return a boolean. Password fields block copy and cut.
 Pasting into a single-line field removes line breaks. Multiline fields use LF.
-Selection counts are Unicode code points. Combining sequences can span several
-positions. The sample's buttons demonstrate how to keep focus on the field
+Caret movement, deletion and selection use Unicode 18 extended grapheme
+clusters. For example, a Vietnamese letter with separately encoded tone marks
+takes one Backspace. LVGL offsets, length limits and the sample counters still
+use code points. Editing preserves the original UTF-8 encoding. Displaying
+emoji and complex scripts depends on the font and renderer. The sample's buttons demonstrate how to keep focus on the field
 while invoking these commands. LSAF draws the menu with LVGL.
 
 ```sh
@@ -319,3 +322,14 @@ make -j8 test-textedit
 
 The Linux regression test uses SDL's offscreen driver with its own clipboard
 and simulated pointer, keyboard and IME events.
+
+The checked-in [grapheme table](src/textedit/grapheme_data.h) uses the
+[Unicode License](src/textedit/UNICODE-LICENSE.txt). Applications need no
+extra dependencies. To regenerate the table or run the optional Unicode
+conformance suite, use the Unicode 18.0.0 character database.
+
+```sh
+UCD=/usr/share/unicode/ucd
+python3 tools/generate-graphemes.py "$UCD" > src/textedit/grapheme_data.h
+make -j8 test-graphemes UCD="$UCD"
+```

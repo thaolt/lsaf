@@ -189,13 +189,12 @@ void lsaf_history_end(lsaf_history_t *h, lv_obj_t *field, edit_kind_t kind)
 
 static void restore(lv_obj_t *field, const snapshot_t *state)
 {
-    lv_textarea_set_cursor_pos(field, state->cursor);
+    uint32_t cursor = state->cursor;
     if (state->first != LV_LABEL_TEXT_SELECTION_OFF && state->first != state->end) {
-        lsaf_textedit_enable(field);
-        lv_obj_t *label = lv_textarea_get_label(field);
-        lv_label_set_text_selection_start(label, state->first);
-        lv_label_set_text_selection_end(label, state->end);
-    }
+        bool reverse = cursor == state->first;
+        lsaf_select_to(field, reverse ? state->end : state->first,
+                       reverse ? state->first : state->end);
+    } else lsaf_select_to(field, cursor, cursor);
 }
 
 static bool replay(lv_obj_t *field, bool redo)

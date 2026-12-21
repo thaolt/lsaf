@@ -11,7 +11,8 @@ selection_t lsaf_selection(lv_obj_t *field)
     uint32_t length = (uint32_t)SDL_utf8strlen(lv_textarea_get_text(field));
     if (end > length) end = length;
     if (first >= end) return (selection_t){0};
-    return (selection_t){first, end};
+    const char *text = lv_textarea_get_text(field);
+    return (selection_t){lsaf_snap(text, first, false), lsaf_snap(text, end, true)};
 }
 
 void lsaf_textedit_select_all(lv_obj_t *field)
@@ -37,6 +38,10 @@ uint32_t lsaf_selection_anchor(selection_t range, uint32_t cursor)
 
 void lsaf_select_to(lv_obj_t *field, uint32_t anchor, uint32_t cursor)
 {
+    const char *text = lv_textarea_get_text(field);
+    bool reverse = cursor < anchor;
+    cursor = lsaf_snap(text, cursor, cursor > anchor);
+    anchor = lsaf_snap(text, anchor, reverse);
     /* Repositioning after a vertical move would discard LVGL's preferred x. */
     if (lv_textarea_get_cursor_pos(field) != cursor)
         lv_textarea_set_cursor_pos(field, cursor);
@@ -57,7 +62,8 @@ static uint32_t hit(lv_obj_t *field, lv_point_t point)
     lv_obj_get_coords(label, &coords);
     point.x -= coords.x1;
     point.y -= coords.y1;
-    return lv_label_get_letter_on(label, &point, true);
+    uint32_t pos = lv_label_get_letter_on(label, &point, true);
+    return lsaf_snap(lv_textarea_get_text(field), pos, false);
 }
 
 static selection_t unit_at(lv_obj_t *field, uint32_t pos, Uint8 clicks)
@@ -155,8 +161,17 @@ void lsaf_textedit_drag(lsaf_window_t *win)
     if (drag->selecting && win->mouse_state == LV_INDEV_STATE_RELEASED) {
         drag->selecting = false;
         lv_obj_t *focused = lv_group_get_focused(win->group);
-        if (!win->menu && !win->closing && lsaf_textedit_editable(focused) && lsaf_selection(focused).end)
-            lsaf_menu_open(win, focused, drag->origin, true);
+        if (!win->menu && !win->closing && lsaf_textedit_editable(focused)) {
+            /* LVGL's native touch path reports raw code-point offsets. */
+            selection_t range = lsaf_selection(focused);
+            uint32_t cursor = lv_textarea_get_cursor_pos(focused);
+            if (range.end) {
+                bool reverse = cursor < range.end;
+                lsaf_select_to(focused, reverse ? range.end : range.first,
+                               reverse ? range.first : range.end);
+                lsaf_menu_open(win, focused, drag->origin, true);
+            } else lsaf_select_to(focused, cursor, cursor);
+        }
     }
     /* Native touch selection runs through RELEASED. Keep the long-press
      * selection in place until the finger lifts. */

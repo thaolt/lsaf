@@ -32,6 +32,7 @@ into a CPU framebuffer. SDL3 presents it through a renderer that may use the GPU
 | `src/textedit/selection.c` | Selection ranges, pointer gestures and touch handles |
 | `src/textedit/navigation.c` | Keyboard navigation and visual line boundaries |
 | `src/textedit/utf8.c` | UTF-8 traversal, character classes and word boundaries |
+| `src/textedit/grapheme.c`, `grapheme_data.h` | Unicode grapheme boundaries and generated property ranges |
 | `src/textedit/history.c` | Per-field undo and redo |
 | `src/textedit/context_menu.c` | Desktop and touch editing menus |
 | `src/sdl_ime.c` | Composition preview, caret geometry and native text input |
