@@ -16,9 +16,9 @@ typedef struct {
 } edit_t;
 
 struct lsaf_history {
-    edit_t edits[MAX_EDITS];
+    edit_t *edits;
     size_t bytes;
-    unsigned count, position;
+    unsigned count, position, capacity;
     Uint64 last;
     edit_kind_t kind;
     bool busy, deleted;
@@ -32,6 +32,11 @@ static void discard(lsaf_history_t *h, unsigned from)
         h->bytes -= edit->bytes;
         SDL_free(edit->before.text);
         SDL_free(edit->after.text);
+    }
+    if (!from) {
+        SDL_free(h->edits);
+        h->edits = NULL;
+        h->capacity = 0;
     }
     h->position = from;
     h->kind = EDIT_SINGLE;
@@ -179,6 +184,20 @@ void lsaf_history_end(lsaf_history_t *h, lv_obj_t *field, edit_kind_t kind)
         SDL_free(h->edits[0].after.text);
         h->count--;
         SDL_memmove(h->edits, h->edits + 1, h->count * sizeof(edit_t));
+    }
+    /* Most fields only need a few undo steps. Grow without moving the
+     * history object registered with LVGL's event callback. */
+    if (h->count == h->capacity) {
+        unsigned capacity = h->capacity ? SDL_min(h->capacity * 2, MAX_EDITS) : 4;
+        edit_t *edits = SDL_realloc(h->edits, capacity * sizeof(*edits));
+        if (!edits) {
+            SDL_free(before.text);
+            SDL_free(after.text);
+            discard(h, 0);
+            return;
+        }
+        h->edits = edits;
+        h->capacity = capacity;
     }
     h->edits[h->count++] = (edit_t){before, after, bytes};
     h->position = h->count;

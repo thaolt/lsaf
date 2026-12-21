@@ -51,7 +51,21 @@ static bool boundary(break_state_t *s, Uint32 cp)
 selection_t lsaf_grapheme(const char *text, uint32_t pos)
 {
     break_state_t state = {.previous = GB_CONTROL};
-    uint32_t start = 0, i = 0;
+    /* Two consecutive printable ASCII characters always have a boundary
+     * between them. Restart at the second one, keeping the entire suffix
+     * for combining marks, regional indicators and contextual rules. */
+    const char *scan = text;
+    uint32_t i = 0;
+    for (uint32_t n = 0; n < pos && *scan; n++) {
+        if ((unsigned char)*scan < 128) {
+            if (*scan >= ' ' && *scan < 127 && scan[1] >= ' ' && (unsigned char)scan[1] < 127) {
+                text = scan + 1;
+                i = n + 1;
+            }
+            scan++;
+        } else SDL_StepUTF8(&scan, NULL);
+    }
+    uint32_t start = i;
     while (*text) {
         if (boundary(&state, SDL_StepUTF8(&text, NULL))) {
             if (i > pos) return (selection_t){start, i};

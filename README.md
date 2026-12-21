@@ -323,8 +323,22 @@ make -j8 run-textedit_sample
 make -j8 test-textedit
 ```
 
-The Linux regression test uses SDL's offscreen driver with its own clipboard
-and simulated pointer, keyboard and IME events.
+The desktop regression test uses SDL's offscreen driver with its own clipboard
+and simulated pointer, keyboard and IME events. It checks focus, selection,
+Unicode editing, clipboard commands and undo history. Native input methods
+still need testing on each target desktop.
+
+Run the editing benchmark with `make -j8 bench-textedit`. It measures
+grapheme lookup, arrow movement and an insert/undo pair on Vietnamese and
+English text. Times exclude presentation and native IME latency. The final
+line reports the change in SDL's allocation count after creating, editing
+and deleting 100 fields. This check covers SDL allocations only.
+
+Use `make -j8 -f Makefile.win32 test-textedit bench-textedit` for Windows
+binaries under Wine or `make -j8 -f Makefile.macos test-textedit bench-textedit`
+on macOS. If Wine's DXVK fails to initialize in a virtual display, prefix
+the test command with `WINEDLLOVERRIDES="dxgi,d3d11=d"` to disable those
+libraries for the test process.
 
 The checked-in [grapheme table](src/textedit/grapheme_data.h) uses the
 [Unicode License](src/textedit/UNICODE-LICENSE.txt). Applications need no

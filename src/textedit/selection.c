@@ -39,9 +39,13 @@ uint32_t lsaf_selection_anchor(selection_t range, uint32_t cursor)
 void lsaf_select_to(lv_obj_t *field, uint32_t anchor, uint32_t cursor)
 {
     const char *text = lv_textarea_get_text(field);
-    bool reverse = cursor < anchor;
-    cursor = lsaf_snap(text, cursor, cursor > anchor);
-    anchor = lsaf_snap(text, anchor, reverse);
+    if (anchor == cursor) {
+        anchor = cursor = lsaf_snap(text, cursor, false);
+    } else {
+        bool reverse = cursor < anchor;
+        cursor = lsaf_snap(text, cursor, !reverse);
+        anchor = lsaf_snap(text, anchor, reverse);
+    }
     /* Repositioning after a vertical move would discard LVGL's preferred x. */
     if (lv_textarea_get_cursor_pos(field) != cursor)
         lv_textarea_set_cursor_pos(field, cursor);

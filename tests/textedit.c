@@ -40,6 +40,8 @@ static void input(lsaf_window_t *win, bool editing, const char *s)
 static void clipboard(const char *expected)
 {
     char *actual = SDL_GetClipboardText();
+    if (!actual || strcmp(actual, expected))
+        fprintf(stderr, "Clipboard mismatch: expected [%s], got [%s]\n", expected, actual ? actual : SDL_GetError());
     assert(actual && !strcmp(actual, expected));
     SDL_free(actual);
 }
@@ -648,7 +650,11 @@ static void reject_bang(lv_event_t *event)
 
 int main(void)
 {
+    /* Never exercise clipboard writes against a developer's desktop. */
+    SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "offscreen", SDL_HINT_OVERRIDE);
+    SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE);
     assert(lsaf_init("Text editing checks", 420, 300));
+    assert(!strcmp(SDL_GetCurrentVideoDriver(), "offscreen"));
     lsaf_window_t *win = lsaf_window_get_main();
     lv_obj_t *field = lv_textarea_create(lv_screen_active());
     lv_obj_set_size(field, 380, 80);
