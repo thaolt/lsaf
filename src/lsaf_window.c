@@ -99,6 +99,34 @@ void lsaf_window_set_title(lsaf_window_t *window, const char *title)
     SDL_SetWindowTitle(window->window, title);
 }
 
+void lsaf_update_back_button(lsaf_window_t *win)
+{
+#ifdef __ANDROID__
+    if (win->overlay || win->cancel_target) SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+    else SDL_ResetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON);
+#else
+    (void)win;
+#endif
+}
+
+static void cancel_target_deleted(lv_event_t *event)
+{
+    lsaf_window_t *win = lv_event_get_user_data(event);
+    win->cancel_target = NULL;
+    lsaf_update_back_button(win);
+}
+
+void lsaf_window_set_cancel_target(lsaf_window_t *win, lv_obj_t *target)
+{
+    if (!win || win->closing || win->cancel_target == target) return;
+    if (target && lv_obj_get_display(target) != win->display) return;
+    if (win->cancel_target)
+        lv_obj_remove_event_cb_with_user_data(win->cancel_target, cancel_target_deleted, win);
+    win->cancel_target = target;
+    if (target) lv_obj_add_event_cb(target, cancel_target_deleted, LV_EVENT_DELETE, win);
+    lsaf_update_back_button(win);
+}
+
 void lsaf_window_destroy(lsaf_window_t *window)
 {
     window->closing = true;

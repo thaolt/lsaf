@@ -114,8 +114,12 @@ void lsaf_sdl_keyboard_process_event(lsaf_window_t *win, const SDL_Event *event)
         }
         lv_obj_t *field = focused_textarea(win);
         SDL_Keycode code = event->key.key;
+        if (win->cancel_target && (code == SDLK_ESCAPE || code == SDLK_AC_BACK)) {
+            if (!event->key.repeat) lv_obj_send_event(win->cancel_target, LV_EVENT_CANCEL, NULL);
+            return;
+        }
         if (win->overlay && (code == SDLK_ESCAPE || code == SDLK_AC_BACK)) {
-            lsaf_sidebar_close(win->overlay);
+            if (!event->key.repeat) lsaf_sidebar_close(win->overlay);
             return;
         }
         bool deletion = code == SDLK_BACKSPACE || code == SDLK_DELETE;

@@ -16,9 +16,7 @@ static void release_overlay(lsaf_sidebar_t *bar)
 {
     if (bar->window->overlay != bar) return;
     bar->window->overlay = NULL;
-#ifdef __ANDROID__
-    SDL_ResetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON);
-#endif
+    lsaf_update_back_button(bar->window);
 }
 
 static void hide_panel(lsaf_sidebar_t *bar)
@@ -171,9 +169,7 @@ void lsaf_sidebar_open(lsaf_sidebar_t *bar)
             bar->index = lv_obj_get_index(bar->host);
             lv_obj_move_to_index(bar->host, -1);
             bar->window->overlay = bar;
-#ifdef __ANDROID__
-            SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
-#endif
+            lsaf_update_back_button(bar->window);
         }
         animate(bar);
     }

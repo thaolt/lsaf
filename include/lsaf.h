@@ -98,6 +98,10 @@ void lsaf_sidebar_open(lsaf_sidebar_t *sidebar);
 void lsaf_sidebar_close(lsaf_sidebar_t *sidebar);
 void lsaf_sidebar_toggle(lsaf_sidebar_t *sidebar);
 
+/* Route Escape / Android Back to LV_EVENT_CANCEL on a dialog before closing
+ * an underlying sidebar. Pass NULL on dismissal. Deleting the target clears it. */
+void lsaf_window_set_cancel_target(lsaf_window_t *window, lv_obj_t *target);
+
 /* Closes the window after the current event pass. The pointer is invalid after that. */
 void lsaf_window_destroy(lsaf_window_t *window);
 

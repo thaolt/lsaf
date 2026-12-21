@@ -14,6 +14,7 @@ struct lsaf_window {
     lv_group_t *group;
     lv_indev_t *mouse;
     lsaf_sidebar_t *overlay;
+    lv_obj_t *cancel_target;
     float wheel_x, wheel_y;
     lv_point_t mouse_position;
     lv_indev_state_t mouse_state;
@@ -32,6 +33,7 @@ struct lsaf_window {
     lsaf_window_t *next;
 };
 
+void lsaf_update_back_button(lsaf_window_t *win);
 bool lsaf_sdl_clipboard_has_text(void);
 void lsaf_sdl_mouse_destroy(lsaf_window_t *win);
 void lsaf_fonts_destroy(void);

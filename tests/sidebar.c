@@ -30,6 +30,11 @@ static void settle(void)
     lv_obj_update_layout(lv_screen_active());
 }
 
+static void cancel(lv_event_t *event)
+{
+    lv_obj_delete(lv_event_get_target_obj(event));
+}
+
 int main(void)
 {
     SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "offscreen", SDL_HINT_OVERRIDE);
@@ -92,6 +97,12 @@ int main(void)
     assert(lv_group_get_focused(win->group) == field);
     SDL_Event back = {0};
     back.key.type = SDL_EVENT_KEY_DOWN;
+    lv_obj_t *dialog = lv_obj_create(lv_layer_top());
+    lv_obj_add_event_cb(dialog, cancel, LV_EVENT_CANCEL, NULL);
+    lsaf_window_set_cancel_target(win, dialog);
+    back.key.key = SDLK_ESCAPE;
+    lsaf_sdl_keyboard_process_event(win, &back);
+    assert(!win->cancel_target && lsaf_sidebar_is_open(right));
     back.key.key = SDLK_AC_BACK;
     lsaf_sdl_keyboard_process_event(win, &back);
     settle();
