@@ -31,7 +31,7 @@ lsaf_window_t *lsaf_window_create_internal(const char *title, int width, int hei
 
     win->resizable = resizable;
     if (!lsaf_sdl_display_create(win, title, width, height) || !lsaf_sdl_mouse_create(win) ||
-        !lsaf_sdl_keyboard_create(win)) {
+        !lsaf_sdl_keyboard_create(win) || !lsaf_theme_attach(win->display)) {
         free_window(win);
         return NULL;
     }
