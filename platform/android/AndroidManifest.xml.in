@@ -6,7 +6,7 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name="org.libsdl.app.LsafActivity"
             android:exported="true" android:launchMode="singleTop"
-            android:windowSoftInputMode="adjustResize"
+            android:windowSoftInputMode="adjustPan"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
