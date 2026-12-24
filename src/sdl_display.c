@@ -109,7 +109,7 @@ void lsaf_sdl_display_resize(lsaf_window_t *win)
     SDL_Texture *texture = SDL_CreateTexture(win->renderer, SDL_PIXELFORMAT_XRGB8888,
                                              SDL_TEXTUREACCESS_STREAMING, width, height);
     lv_draw_buf_t *buffer = pixels && texture ?
-        lv_draw_buf_import(lv_draw_buf_get_default_interface(), pixels, size, width, height,
+        lv_draw_buf_import(lv_display_get_draw_buf_interface(win->display), pixels, size, width, height,
                            LV_COLOR_FORMAT_XRGB8888, width * sizeof(uint32_t), 0) : NULL;
     if (!buffer) {
         SDL_Log("Cannot resize display to %dx%d", width, height);
