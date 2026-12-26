@@ -10,7 +10,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 dest=$2
 name=${dest##*/}
 case "$name" in
-    ''|[!a-zA-Z]*|*[!a-zA-Z0-9_]*|all|run|windows|android|native|clean|lsaf|SDL3|libs|classes|ndk|obj)
+    ''|[!a-zA-Z]*|*[!a-zA-Z0-9_]*|all|run|windows|android|web|native|clean|lsaf|SDL3|libs|classes|ndk|obj)
         echo "Choose an app name starting with a letter, using letters, digits and underscores, distinct from build targets." >&2
         exit 1 ;;
 esac

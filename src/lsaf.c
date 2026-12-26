@@ -106,6 +106,9 @@ void lsaf_run(void)
             dispatch(&event);
             lsaf_sdl_keyboard_sync();
         }
+#ifdef __EMSCRIPTEN__
+        lsaf_web_poll();
+#endif
         uint32_t delay = lv_timer_handler();
         lsaf_window_reap();
         lsaf_sdl_keyboard_sync();
@@ -117,6 +120,10 @@ void lsaf_run(void)
             }
         } else {
             if (delay > 5) delay = 5;
+#ifdef __EMSCRIPTEN__
+            /* Always yield, or the browser cannot paint or deliver input. */
+            if (!delay) delay = 1;
+#endif
             if (delay > 0) SDL_Delay(delay);
         }
     }
@@ -128,6 +135,9 @@ void lsaf_deinit(void)
     lsaf_fonts_destroy();
     lv_deinit();
     SDL_Quit();
+#ifdef __EMSCRIPTEN__
+    lsaf_web_stopped();
+#endif
 }
 
 void lsaf_quit(void)

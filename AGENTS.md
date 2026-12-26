@@ -36,6 +36,7 @@ into a CPU framebuffer. SDL3 presents it through a renderer that may use the GPU
 | `src/textedit/history.c` | Per-field undo and redo |
 | `src/textedit/context_menu.c` | Desktop and touch editing menus |
 | `src/sdl_ime.c` | Composition preview, caret geometry and native text input |
+| `src/lsaf_web.c`, `platform/web/` | Browser text input, clipboard, file dialogs, storage and page shell |
 
 Desktop and Android share `mk/sources.mk` for C files in `src/` and
 `src/textedit/`. Keep application code independent of private driver headers. When adding a
@@ -88,6 +89,14 @@ make -f Makefile.win32 -j8 run-calculator_sample
 
 The MinGW-w64 build places the executables and SDL3.dll together in
 `build-win32/`. The run target uses Wine. Report native Windows testing separately.
+
+### Web
+
+Source `emsdk_env.sh` or set `EMSDK` in `local.mk`, then run `make -j8 web`.
+Outputs go to `build/web/`. Test in a real browser at a fractional zoom as well
+as 100%, since SDL's canvas sizing differs. Synthetic DOM events do not replace
+tests with a native input method or a touch device. Keep `SDL_WINDOW_OPENGL` on
+web windows: renderer-driven window recreation loses the canvas size.
 
 ### macOS
 

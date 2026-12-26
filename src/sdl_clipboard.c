@@ -15,6 +15,9 @@ bool lsaf_textedit_copy(lv_obj_t *field)
     char *text = SDL_strndup(start, (size_t)(end - start));
     if (!text) return false;
     bool ok = SDL_SetClipboardText(text);
+#ifdef __EMSCRIPTEN__
+    if (ok) lsaf_web_copy(text);
+#endif
     SDL_free(text);
     return ok;
 }

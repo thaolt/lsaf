@@ -2,6 +2,11 @@
 LSAF_ROOT := $(abspath $(LSAF_DIR))
 CFLAGS ?= -O2
 PLATFORM ?= $(if $(filter Darwin,$(shell uname -s)),macos,linux)
+ifneq ($(filter web web-run,$(MAKECMDGOALS)),)
+ifneq ($(filter windows android android-run,$(MAKECMDGOALS)),)
+$(error Build web and other platforms in separate make calls)
+endif
+endif
 ifneq ($(filter windows,$(MAKECMDGOALS)),)
 ifneq ($(filter android android-run,$(MAKECMDGOALS)),)
 $(error Build Windows and Android in separate make calls)
@@ -11,14 +16,21 @@ ifneq ($(filter android android-run,$(MAKECMDGOALS)),)
 PLATFORM := android
 else ifneq ($(filter windows,$(MAKECMDGOALS)),)
 PLATFORM := windows
+else ifneq ($(filter web web-run,$(MAKECMDGOALS)),)
+PLATFORM := web
 endif
 
-ifeq ($(filter linux macos windows android,$(PLATFORM)),)
+ifeq ($(filter linux macos windows android web,$(PLATFORM)),)
 $(error Unsupported PLATFORM=$(PLATFORM))
 endif
 ifeq ($(PLATFORM),android)
 ifdef ANDROID_PROJECTS
 PROJECTS := $(ANDROID_PROJECTS)
+endif
+endif
+ifeq ($(PLATFORM),web)
+ifdef WEB_PROJECTS
+PROJECTS := $(WEB_PROJECTS)
 endif
 endif
 
@@ -50,11 +62,11 @@ endif
 ifeq ($(PLATFORM),linux)
 .DEFAULT_GOAL := $(firstword $(APPS))
 endif
-.PHONY: all run windows android android-run $(APPS) clean
+.PHONY: all run windows android android-run web web-run $(APPS) clean
 all: $(APPS)
 run: run-$(firstword $(APPS))
-windows android: all
-android-run: run
+windows android web: all
+android-run web-run: run
 
 include $(LSAF_ROOT)/mk/$(PLATFORM).mk
 ifneq ($(PLATFORM),android)

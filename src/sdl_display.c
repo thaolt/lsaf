@@ -25,6 +25,12 @@ bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, i
     }
 
     SDL_WindowFlags flags = win->resizable ? (SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY) : 0;
+#ifdef __EMSCRIPTEN__
+    /* Ask for WebGL up front. SDL loses the canvas size if the renderer
+     * has to recreate the window. */
+    flags |= SDL_WINDOW_OPENGL;
+    lsaf_web_canvas_size(width, height, win->resizable);
+#endif
     if (!SDL_CreateWindowAndRenderer(title, width, height, flags, &win->window, &win->renderer)) {
         SDL_Log("%s", SDL_GetError());
         return false;

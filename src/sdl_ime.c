@@ -122,6 +122,9 @@ static void update_input_area(SDL_Window *window)
     if (SDL_SetTextInputArea(window, &area, 0)) {
         last_area = area;
         area_valid = true;
+#ifdef __EMSCRIPTEN__
+        lsaf_web_text_area(&area);
+#endif
     }
 }
 
@@ -206,6 +209,9 @@ static void stop_text_input(void)
 #endif
         SDL_ClearComposition(active_window);
         SDL_StopTextInput(active_window);
+#ifdef __EMSCRIPTEN__
+        lsaf_web_text_input(NULL, false);
+#endif
     }
     if (active_window && area_valid) SDL_SetTextInputArea(active_window, NULL, 0);
     active_field = NULL;
@@ -234,6 +240,10 @@ static void start_text_input(SDL_Window *window)
         SDL_Log("Unable to start text input: %s", SDL_GetError());
     }
     SDL_DestroyProperties(props);
+#ifdef __EMSCRIPTEN__
+    lsaf_web_text_input(window, password_mode);
+    if (area_valid) lsaf_web_text_area(&last_area);
+#endif
 }
 
 void lsaf_sdl_ime_sync(SDL_Window *window, lv_obj_t *textarea)

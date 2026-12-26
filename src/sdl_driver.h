@@ -65,4 +65,13 @@ bool lsaf_window_is_empty(void);
 void lsaf_window_reap(void);
 void lsaf_window_destroy_all(void);
 
+#ifdef __EMSCRIPTEN__
+void lsaf_web_canvas_size(int width, int height, int resizable);
+void lsaf_web_text_input(SDL_Window *window, bool password);
+void lsaf_web_text_area(const SDL_Rect *area);
+void lsaf_web_copy(const char *text);
+void lsaf_web_poll(void);
+void lsaf_web_stopped(void);
+#endif
+
 #endif

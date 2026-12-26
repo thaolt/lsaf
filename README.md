@@ -79,6 +79,37 @@ make -f Makefile.macos -j8 run-calculator_sample
 The macOS build writes to `build/macos/`. Use `gmake` if that is the name
 of GNU Make on your system.
 
+## Web (WebAssembly)
+
+Install and activate the [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html),
+then source `emsdk_env.sh` or set `EMSDK := /path/to/emsdk` in `local.mk`.
+The first build downloads Emscripten's SDL 3.4 port. pkg-config is not used.
+
+```sh
+make -j8 web                                # all samples except multi_window
+make -j8 PLATFORM=web run-textedit_sample   # serve with emrun and open a browser
+make PLATFORM=web clean
+```
+
+An application directory uses `make -j8 web` and `make -j8 web-run`. Each build
+writes `.html`, `.js` and `.wasm` files to `build/web/`. Publish all three over
+HTTPS or localhost. Opening the file from disk does not work.
+
+- **Storage.** Files below `SDL_GetPrefPath(NULL, APP_NAME)` are kept in
+  IndexedDB for that origin, including the port. The directory name must match
+  `APP_NAME`; other paths are lost on reload. Writes reach IndexedDB shortly
+  after a file is closed, renamed or deleted, not at `fsync`. Browsers can
+  evict or clear site data, so offer an export. A second tab is refused.
+- **Windows.** One window. `lsaf_window_create()` returns NULL for a second.
+- **Files.** `SDL_ShowOpenFileDialog` and `SDL_ShowSaveFileDialog` work for a
+  single file, shortly after a click or key press. A save callback must write
+  the file before returning; it is then downloaded.
+- **Text.** A hidden input supplies IME composition and browser paste
+  (Ctrl/Cmd+V). The Paste menu command only sees text copied or pasted within
+  the application. Touch keyboards depend on the browser.
+- **Loop.** `lsaf_run()` relies on Asyncify. The application is not an offline
+  web app: there is no service worker, so loading the page needs the server.
+
 ## Create an application
 
 After setting up the dependencies above, run these commands from the LSAF

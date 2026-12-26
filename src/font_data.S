@@ -6,6 +6,12 @@
 #elif defined(_WIN32)
 .section .rdata,"dr"
 #define NAME(id) id
+#elif defined(__wasm__)
+.section .rodata.lsaf_fonts,"",@
+#define NAME(id) id
+/* Only ".L" labels are private. Others are data symbols needing a size. */
+#define L_sans_end .Lsans_end
+#define L_mono_end .Lmono_end
 #else
 .section .rodata
 #define NAME(id) id
@@ -19,20 +25,32 @@
 NAME(lsaf_sans_data):
 .incbin STR(LSAF_FONTS/NotoSans-Regular.ttf)
 L_sans_end:
+#ifdef __wasm__
+.size lsaf_sans_data, L_sans_end - lsaf_sans_data
+#endif
 .balign 4
 .globl NAME(lsaf_sans_data_size)
 NAME(lsaf_sans_data_size):
 .long L_sans_end - NAME(lsaf_sans_data)
+#ifdef __wasm__
+.size lsaf_sans_data_size, 4
+#endif
 
 .balign 4
 .globl NAME(lsaf_mono_data)
 NAME(lsaf_mono_data):
 .incbin STR(LSAF_FONTS/NotoSansMono-Regular.ttf)
 L_mono_end:
+#ifdef __wasm__
+.size lsaf_mono_data, L_mono_end - lsaf_mono_data
+#endif
 .balign 4
 .globl NAME(lsaf_mono_data_size)
 NAME(lsaf_mono_data_size):
 .long L_mono_end - NAME(lsaf_mono_data)
+#ifdef __wasm__
+.size lsaf_mono_data_size, 4
+#endif
 
 .incbin STR(LSAF_FONTS/OFL.txt)
 #ifdef __ELF__

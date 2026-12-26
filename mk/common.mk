@@ -25,8 +25,15 @@ $(FONT_OBJECT): $(LSAF_ROOT)/src/font_data.S $(LSAF_FONT_FILES) $(CONFIG)
 
 define application
 $(1): $(BIN)/$(1)$(EXE) $(RUNTIME)
+ifeq ($(PLATFORM),web)
+$(BIN)/$(1)$(EXE): $(LINK_DEPS) $(BUILD)/$(1).app.js
+$(BIN)/$(1)$(EXE): LDFLAGS += --pre-js $(BUILD)/$(1).app.js
+$(BUILD)/$(1).app.js: $(CONFIG)
+	@mkdir -p $$(@D)
+	echo "Module['lsafStorage'] = '$(1)';" > $$@
+endif
 $(BIN)/$(1)$(EXE): $(patsubst %.c,$(BUILD)/app/%.o,$($(1)_SOURCES)) $(OBJECTS) $(FONT_OBJECT)
-	$$(CC) $$(LDFLAGS) $$^ $$(LDLIBS) -o $$@
+	$$(CC) $$(LDFLAGS) $$(filter-out $$(LINK_DEPS) %.app.js,$$^) $$(LDLIBS) -o $$@
 .PHONY: run-$(1)
 run-$(1): $(1)
 	$(RUNNER) ./$(BIN)/$(1)$(EXE)

@@ -1,9 +1,11 @@
 LSAF_DIR := .
 PROJECTS := samples/button samples/widget samples/login samples/multi_window samples/calculator samples/todo samples/font samples/textedit
 ANDROID_PROJECTS := samples/login samples/calculator samples/font samples/textedit
+# The browser backend has one window.
+WEB_PROJECTS := $(filter-out samples/multi_window,$(PROJECTS))
 include mk/lsaf.mk
 
-ifneq ($(PLATFORM),android)
+ifeq ($(filter android web,$(PLATFORM)),)
 UCD ?= /usr/share/unicode/ucd
 .PHONY: test-textedit test-graphemes
 test-graphemes: $(BUILD)/test-graphemes$(EXE) $(RUNTIME)

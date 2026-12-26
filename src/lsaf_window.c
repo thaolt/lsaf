@@ -26,6 +26,13 @@ lsaf_window_t *lsaf_window_create(const char *title, int width, int height)
 
 lsaf_window_t *lsaf_window_create_internal(const char *title, int width, int height, bool resizable)
 {
+#ifdef __EMSCRIPTEN__
+    /* SDL's browser backend has a single canvas and keyboard target. */
+    if (windows) {
+        SDL_Log("LSAF supports one window in the browser");
+        return NULL;
+    }
+#endif
     lsaf_window_t *win = SDL_calloc(1, sizeof(*win));
     if (!win) return NULL;
 
