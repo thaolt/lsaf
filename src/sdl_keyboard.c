@@ -95,6 +95,12 @@ void lsaf_sdl_keyboard_sync(void)
 
 void lsaf_sdl_keyboard_process_event(lsaf_window_t *win, const SDL_Event *event)
 {
+    if (win->date_popup) {
+        if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat &&
+            (event->key.key == SDLK_ESCAPE || event->key.key == SDLK_AC_BACK))
+            lv_obj_send_event(win->date_popup, LV_EVENT_CANCEL, NULL);
+        return;
+    }
     if (win->menu) {
         if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) return;
         if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_TEXT_INPUT ||

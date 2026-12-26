@@ -15,6 +15,7 @@ struct lsaf_window {
     lv_indev_t *mouse;
     lsaf_sidebar_t *overlay;
     lv_obj_t *cancel_target;
+    lv_obj_t *date_popup;
     float wheel_x, wheel_y;
     lv_point_t mouse_position;
     lv_indev_state_t mouse_state;

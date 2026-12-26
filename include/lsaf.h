@@ -34,6 +34,19 @@ const lv_font_t *lsaf_get_default_font(void);
  * while in use. Explicit widget styles take precedence. */
 bool lsaf_set_default_font(const lv_font_t *font);
 
+/* Calendar field for the current window. Labels are optional, borrowed for the
+ * field lifetime. Weekdays start with Sunday regardless of LVGL week layout.
+ * The field starts at today. A zero date displays the optional empty label.
+ * Listen for LV_EVENT_VALUE_CHANGED on user selection. Setting is silent. */
+typedef struct {
+    const char *today, *cancel, *month, *empty;
+    const char *weekdays[7];
+} lsaf_date_labels_t;
+
+lv_obj_t *lsaf_date_picker_create(lv_obj_t *parent, const lsaf_date_labels_t *labels);
+bool lsaf_date_picker_set(lv_obj_t *field, lv_calendar_date_t date);
+lv_calendar_date_t lsaf_date_picker_get(lv_obj_t *field);
+
 /* Commands for enabled LVGL textareas on the UI thread. Clipboard commands
  * return false when unavailable or rejected. Passwords cannot be copied or cut. */
 void lsaf_textedit_select_all(lv_obj_t *field);

@@ -235,6 +235,36 @@ if (body) lsaf_set_default_font(body);
 Use precomposed UTF-8 (NFC) for Vietnamese. Tiny TTF does not normalize
 input or provide full shaping for combining sequences.
 
+## Date picker
+
+Create a date field in the current window. Clicking the calendar icon or
+date opens a modal month grid. Selecting a day or Today sends
+`LV_EVENT_VALUE_CHANGED` to the field. Cancel, Escape, Android Back and a
+click outside the dialog preserve the previous value.
+
+```c
+static void date_changed(lv_event_t *event)
+{
+    lv_obj_t *field = lv_event_get_current_target_obj(event);
+    lv_calendar_date_t date = lsaf_date_picker_get(field);
+    lv_label_set_text_fmt(lv_event_get_user_data(event), "%04d-%02d-%02d",
+                          date.year, date.month, date.day);
+}
+
+static void add_date_filter(lv_obj_t *column)
+{
+    lv_obj_t *field = lsaf_date_picker_create(column, NULL);
+    lv_obj_t *result = lv_label_create(column);
+    lv_label_set_text(result, "");
+    lv_obj_add_event_cb(field, date_changed, LV_EVENT_VALUE_CHANGED, result);
+}
+```
+
+The field starts at the local date and displays DD/MM/YYYY. Pass a static
+`lsaf_date_labels_t` instead of NULL to localize the controls and weekday
+names (Sunday first). Call `lsaf_date_picker_set(field, date)` to update
+silently. Invalid dates return false. An all-zero date clears the field.
+
 ## Rendering and text input
 
 LVGL draws into a CPU framebuffer. SDL3 uploads the pixels to a texture and

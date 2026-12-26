@@ -102,7 +102,7 @@ void lsaf_window_set_title(lsaf_window_t *window, const char *title)
 void lsaf_update_back_button(lsaf_window_t *win)
 {
 #ifdef __ANDROID__
-    if (win->overlay || win->cancel_target) SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+    if (win->overlay || win->cancel_target || win->date_popup) SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
     else SDL_ResetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON);
 #else
     (void)win;
