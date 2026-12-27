@@ -40,6 +40,7 @@ $(BUILD)/$(1).app.js: $(CONFIG)
 	echo "Module['lsafStorage'] = '$(1)';" > $$@
 endif
 $(BIN)/$(1)$(EXE): $(patsubst %.c,$(BUILD)/app/%.o,$($(1)_SOURCES)) $(OBJECTS) $(FONT_OBJECT)
+	@mkdir -p $$(@D)
 	$$(CC) $$(LDFLAGS) $$(filter-out $$(LINK_DEPS) %.app.js,$$^) $$(LDLIBS) -o $$@
 .PHONY: run-$(1)
 run-$(1): $(1)

@@ -95,7 +95,8 @@ int main(void)
     lsaf_sidebar_open(right);
     settle();
     assert(lv_group_get_focused(win->group) == field);
-    SDL_Event back = {0};
+    SDL_Event back;
+    SDL_zero(back);
     back.key.type = SDL_EVENT_KEY_DOWN;
     lv_obj_t *dialog = lv_obj_create(lv_layer_top());
     lv_obj_add_event_cb(dialog, cancel, LV_EVENT_CANCEL, NULL);
