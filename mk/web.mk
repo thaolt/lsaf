@@ -1,7 +1,7 @@
 # Emscripten build. Source emsdk_env.sh or set EMSDK in local.mk.
 CC := $(if $(EMSDK),$(EMSDK)/upstream/emscripten/)emcc
 RUNNER = $(if $(EMSDK),$(EMSDK)/upstream/emscripten/)emrun
-BUILD := build/web
+BUILD := build/web$(RENDERER_SUFFIX)
 EXE := .html
 # SDL3 comes from the Emscripten port instead of pkg-config.
 PKG_CONFIG := true

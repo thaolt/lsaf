@@ -13,6 +13,9 @@ static void free_window(lsaf_window_t *win)
     lv_display_delete(win->display);
     if (win->draw_buffer) lv_draw_buf_destroy(win->draw_buffer);
     SDL_DestroyTexture(win->texture);
+#ifdef LSAF_RENDERER_SDL3
+    lv_draw_sdl3_destroy(win->draw_unit);
+#endif
     SDL_DestroyRenderer(win->renderer);
     SDL_DestroyWindow(win->window);
     SDL_free(win->pixels);

@@ -30,6 +30,18 @@ endif
 ifeq ($(filter linux macos windows android web ios,$(PLATFORM)),)
 $(error Unsupported PLATFORM=$(PLATFORM))
 endif
+# software renders on the CPU. sdl3 is the experimental SDL_Renderer draw unit.
+# Each keeps its own build directory because their objects are incompatible.
+RENDERER ?= software
+ifeq ($(filter software sdl3,$(RENDERER)),)
+$(error Unsupported RENDERER=$(RENDERER))
+endif
+ifeq ($(RENDERER),sdl3)
+ifeq ($(PLATFORM),android)
+$(error RENDERER=sdl3 is not supported on Android yet)
+endif
+RENDERER_SUFFIX := -sdl3
+endif
 ifeq ($(PLATFORM),android)
 ifdef ANDROID_PROJECTS
 PROJECTS := $(ANDROID_PROJECTS)
@@ -84,6 +96,9 @@ windows android web ios: all
 android-run web-run ios-run: run
 
 include $(LSAF_ROOT)/mk/$(PLATFORM).mk
+ifeq ($(RENDERER),sdl3)
+CPPFLAGS += -DLSAF_RENDERER_SDL3 -DLV_USE_DRAW_COUNTERS=1 -I$(LSAF_ROOT)/lvgl
+endif
 ifneq ($(PLATFORM),android)
 include $(LSAF_ROOT)/mk/common.mk
 endif

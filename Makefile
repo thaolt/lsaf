@@ -22,6 +22,18 @@ test-sidebar: $(BUILD)/test-sidebar$(EXE) $(RUNTIME)
 	$(RUNNER) $<
 $(BUILD)/test-sidebar$(EXE): tests/sidebar.c
 
+ifeq ($(RENDERER),sdl3)
+.PHONY: test-render
+test-render: $(BUILD)/test-render$(EXE) $(RUNTIME)
+	$(RUNNER) $<
+$(BUILD)/test-render$(EXE): tests/render.c $(OBJECTS) $(FONT_OBJECT) $(CONFIG)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) tests/render.c $(OBJECTS) $(FONT_OBJECT) $(LDLIBS) -o $@
+endif
+
+.PHONY: bench-render
+bench-render: $(BUILD)/bench-render$(EXE) $(RUNTIME)
+$(BUILD)/bench-render$(EXE): tests/bench_render.c
+
 .PHONY: bench-textedit
 test-textedit: $(BUILD)/test-textedit$(EXE) $(RUNTIME)
 bench-textedit: $(BUILD)/bench-textedit$(EXE) $(RUNTIME)
@@ -30,6 +42,6 @@ test-textedit bench-textedit:
 
 $(BUILD)/test-textedit$(EXE): tests/textedit.c
 $(BUILD)/bench-textedit$(EXE): tests/bench_textedit.c
-$(BUILD)/test-sidebar$(EXE) $(BUILD)/test-textedit$(EXE) $(BUILD)/bench-textedit$(EXE): $(OBJECTS) $(FONT_OBJECT) $(CONFIG)
+$(BUILD)/test-sidebar$(EXE) $(BUILD)/test-textedit$(EXE) $(BUILD)/bench-textedit$(EXE) $(BUILD)/bench-render$(EXE): $(OBJECTS) $(FONT_OBJECT) $(CONFIG)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -UNDEBUG $(LDFLAGS) $(filter %.c,$^) $(OBJECTS) $(FONT_OBJECT) $(LDLIBS) -o $@
 endif

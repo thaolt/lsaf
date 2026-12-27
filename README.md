@@ -351,8 +351,23 @@ silently. Invalid dates return false. An all-zero date clears the field.
 
 ## Rendering and text input
 
-LVGL draws into a CPU framebuffer. SDL3 uploads the pixels to a texture and
-chooses a presentation backend. The startup log identifies the renderer.
+By default LVGL draws into a CPU framebuffer. SDL3 uploads the pixels to a
+texture and chooses a presentation backend. The startup log identifies the
+renderer.
+
+An experimental draw unit instead turns LVGL drawing into SDL_Renderer
+commands on a texture, without a CPU framebuffer:
+
+```sh
+make -j8 RENDERER=sdl3 run-widget_sample
+make -f Makefile.macos -j8 RENDERER=sdl3 test-render
+```
+
+Applications need no source changes. `RENDERER=software` remains the default.
+The two keep separate build directories, so no objects are shared. Android is
+not supported yet. See [SDL3 draw unit](docs/sdl3-renderer.md) for supported
+operations, limitations, verification status and benchmarks.
+
 To compare the default backend with software presentation on Linux, run:
 
 ```sh

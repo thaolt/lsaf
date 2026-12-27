@@ -10,7 +10,7 @@ IOS_PROFILE ?=
 IOS_DEVICE ?= $(if $(filter iphonesimulator,$(IOS_SDK)),booted)
 
 CC := xcrun --sdk $(IOS_SDK) clang -target $(IOS_TARGET)
-BUILD := build/ios/$(IOS_SDK)
+BUILD := build/ios/$(IOS_SDK)$(RENDERER_SUFFIX)
 BIN := $(BUILD)/bin
 CLEAN_BINS := build/ios
 IOS_DIR := $(LSAF_ROOT)/platform/ios

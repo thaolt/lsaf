@@ -1,0 +1,488 @@
+/* Draws the same scenes with the software renderer, which is the reference, and
+ * with the SDL3 draw unit, then compares the pixels. Built with RENDERER=sdl3.
+ * An argument names a directory for BMPs of both and of their difference. */
+#include "../src/sdl_driver.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+#define WIDTH 640
+#define HEIGHT 480
+#define TOLERANCE 8 /* per channel, for blending and anti-aliasing rounding */
+
+static const char *output;
+static uint32_t reference[WIDTH * HEIGHT], actual[WIDTH * HEIGHT];
+static uint32_t argb[64 * 64];
+static uint16_t rgb565[64 * 64];
+static uint8_t a8[64 * 64];
+
+#define IMAGE(name, format, size, bytes)                                                    \
+    static const lv_image_dsc_t name = {                                                    \
+        .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = format, .w = 64, .h = 64,          \
+                   .stride = 64 * size},                                                    \
+        .data_size = sizeof(bytes), .data = (const uint8_t *)bytes}
+IMAGE(argb_image, LV_COLOR_FORMAT_ARGB8888, 4, argb);
+IMAGE(rgb565_image, LV_COLOR_FORMAT_RGB565, 2, rgb565);
+IMAGE(a8_image, LV_COLOR_FORMAT_A8, 1, a8);
+
+static lv_obj_t *box(lv_obj_t *parent, int x, int y, int w, int h, lv_color_t color)
+{
+    lv_obj_t *obj = lv_obj_create(parent);
+    lv_obj_remove_style_all(obj);
+    lv_obj_set_pos(obj, x, y);
+    lv_obj_set_size(obj, w, h);
+    lv_obj_set_style_bg_color(obj, color, 0);
+    lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+    return obj;
+}
+
+static lv_obj_t *text(lv_obj_t *parent, int x, int y, int pixels, const char *s)
+{
+    lv_obj_t *label = lv_label_create(parent);
+    lv_obj_set_pos(label, x, y);
+    if (pixels) lv_obj_set_style_text_font(label, lsaf_font(LSAF_FONT_SANS, pixels), 0);
+    lv_label_set_text(label, s);
+    return label;
+}
+
+static void scene_rects(lv_obj_t *s)
+{
+    const int radius[] = {0, 1, 4, 12, 30, LV_RADIUS_CIRCLE};
+    for (int i = 0; i < 6; i++) {
+        lv_obj_t *r = box(s, 10 + i * 100, 10, 90, 60, lv_palette_main(LV_PALETTE_BLUE));
+        lv_obj_set_style_radius(r, radius[i], 0);
+        r = box(s, 10 + i * 100, 80, 90, 60, lv_color_white());
+        lv_obj_set_style_radius(r, radius[i], 0);
+        lv_obj_set_style_border_color(r, lv_color_black(), 0);
+        lv_obj_set_style_border_width(r, 1 + i * 2, 0);
+        lv_obj_set_style_border_opa(r, i % 2 ? LV_OPA_50 : LV_OPA_COVER, 0);
+        r = box(s, 10 + i * 100, 150, 90, 60, lv_color_white());
+        lv_obj_set_style_radius(r, radius[i], 0);
+        lv_obj_set_style_border_color(r, lv_palette_main(LV_PALETTE_RED), 0);
+        lv_obj_set_style_border_width(r, 5, 0);
+        const lv_border_side_t sides[] = {LV_BORDER_SIDE_TOP, LV_BORDER_SIDE_BOTTOM, LV_BORDER_SIDE_LEFT,
+                                          LV_BORDER_SIDE_RIGHT, LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_LEFT,
+                                          LV_BORDER_SIDE_BOTTOM};
+        lv_obj_set_style_border_side(r, sides[i], 0);
+        for (int dir = 0; dir < 2; dir++) {
+            r = box(s, 10 + i * 100, 220 + dir * 70, 90, 60, lv_palette_main(LV_PALETTE_GREEN));
+            lv_obj_set_style_radius(r, radius[i], 0);
+            lv_obj_set_style_bg_grad_color(r, lv_palette_main(LV_PALETTE_PURPLE), 0);
+            lv_obj_set_style_bg_grad_dir(r, dir ? LV_GRAD_DIR_HOR : LV_GRAD_DIR_VER, 0);
+            if (i % 2) lv_obj_set_style_bg_grad_opa(r, LV_OPA_20, 0);
+        }
+        r = box(s, 30 + i * 90, 370, 110, 80, lv_palette_main(i % 2 ? LV_PALETTE_ORANGE : LV_PALETTE_TEAL));
+        lv_obj_set_style_bg_opa(r, LV_OPA_50, 0);
+        lv_obj_set_style_radius(r, 10, 0);
+        lv_obj_set_style_outline_width(r, 2, 0);
+        lv_obj_set_style_outline_pad(r, 3, 0);
+    }
+}
+
+static void scene_text(lv_obj_t *s)
+{
+    const int sizes[] = {10, 13, 16, 20, 28, 40};
+    for (int i = 0, y = 8; i < 6; y += sizes[i] + 12, i++)
+        text(s, 10, y, sizes[i], "Tiếng Việt: Nguyễn Thị Phương 12.500₫ AVTo");
+    lv_obj_t *label = text(s, 10, 215, 24, "Mờ 50% và màu " LV_SYMBOL_OK LV_SYMBOL_WIFI LV_SYMBOL_SETTINGS);
+    lv_obj_set_style_text_opa(label, LV_OPA_50, 0);
+    lv_obj_set_style_text_color(label, lv_palette_main(LV_PALETTE_RED), 0);
+    label = text(s, 10, 250, 18, "Gạch chân và gạch ngang\nDòng thứ hai căn giữa");
+    lv_obj_set_width(label, 400);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_decor(label, LV_TEXT_DECOR_UNDERLINE | LV_TEXT_DECOR_STRIKETHROUGH, 0);
+    label = text(s, 10, 310, 20, "Chọn một phần của dòng chữ này");
+    lv_label_set_text_selection_start(label, 5);
+    lv_label_set_text_selection_end(label, 17);
+    label = text(s, 10, 345, 0, "Montserrat mặc định " LV_SYMBOL_BELL);
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_32, 0);
+    lv_obj_t *clip = box(s, 10, 390, 180, 30, lv_color_white());
+    text(clip, -15, -8, 28, "Cắt bớt ở mép khung");
+    text(s, 220, 390, 90, "Ấg");
+    lv_obj_t *mono = text(s, 350, 400, 0, "0123456789 ĐƠN GIÁ");
+    lv_obj_set_style_text_font(mono, lsaf_font(LSAF_FONT_MONO, 18), 0);
+}
+
+static void scene_widgets(lv_obj_t *s)
+{
+    lv_obj_t *obj = lv_button_create(s);
+    lv_obj_set_pos(obj, 10, 10);
+    text(obj, 0, 0, 0, "Đăng nhập");
+    obj = lv_checkbox_create(s);
+    lv_obj_set_pos(obj, 140, 14);
+    lv_obj_add_state(obj, LV_STATE_CHECKED);
+    obj = lv_switch_create(s);
+    lv_obj_set_pos(obj, 260, 14);
+    obj = lv_slider_create(s);
+    lv_obj_set_pos(obj, 340, 24);
+    lv_slider_set_value(obj, 40, LV_ANIM_OFF);
+    obj = lv_dropdown_create(s);
+    lv_obj_set_pos(obj, 480, 10);
+    obj = lv_textarea_create(s);
+    lv_obj_set_pos(obj, 10, 60);
+    lv_obj_set_size(obj, 200, 70);
+    lv_textarea_set_text(obj, "Văn bản đang soạn thảo");
+    lv_obj_add_state(obj, LV_STATE_FOCUSED);
+    obj = lv_roller_create(s);
+    lv_obj_set_pos(obj, 220, 60);
+    lv_roller_set_options(obj, "Một\nHai\nBa\nBốn\nNăm", LV_ROLLER_MODE_NORMAL);
+    obj = lv_arc_create(s);
+    lv_obj_set_pos(obj, 330, 60);
+    lv_arc_set_value(obj, 70);
+    obj = lv_spinner_create(s);
+    lv_obj_set_pos(obj, 490, 60);
+    obj = lv_table_create(s);
+    lv_obj_set_pos(obj, 10, 210);
+    lv_obj_set_size(obj, 290, 150);
+    lv_table_set_column_count(obj, 2);
+    for (int i = 0; i < 4; i++) {
+        lv_table_set_cell_value_fmt(obj, i, 0, "Hàng %d", i);
+        lv_table_set_cell_value_fmt(obj, i, 1, "%d.000 ₫", i * 125);
+    }
+    obj = lv_chart_create(s);
+    lv_obj_set_pos(obj, 310, 210);
+    lv_obj_set_size(obj, 320, 150);
+    lv_chart_set_point_count(obj, 24);
+    lv_chart_series_t *series = lv_chart_add_series(obj, lv_palette_main(LV_PALETTE_RED), LV_CHART_AXIS_PRIMARY_Y);
+    for (int i = 0; i < 24; i++) lv_chart_set_next_value(obj, series, (i * 37) % 90);
+    static const lv_point_precise_t points[] = {{0, 0}, {60, 40}, {120, 40}, {120, 80}, {200, 10}};
+    for (int i = 0; i < 2; i++) {
+        obj = lv_line_create(s);
+        lv_line_set_points(obj, points, 5);
+        lv_obj_set_pos(obj, 20 + i * 240, 375);
+        lv_obj_set_style_line_width(obj, i ? 9 : 2, 0);
+        lv_obj_set_style_line_rounded(obj, i, 0);
+    }
+    static const lv_point_precise_t dashed[] = {{0, 0}, {140, 0}, {140, 60}};
+    obj = lv_line_create(s);
+    lv_line_set_points(obj, dashed, 3);
+    lv_obj_set_pos(obj, 480, 380);
+    lv_obj_set_style_line_width(obj, 3, 0);
+    lv_obj_set_style_line_dash_width(obj, 8, 0);
+    lv_obj_set_style_line_dash_gap(obj, 5, 0);
+}
+
+static lv_obj_t *image(lv_obj_t *s, int x, int y, const void *src)
+{
+    lv_obj_t *obj = lv_image_create(s);
+    lv_obj_set_pos(obj, x, y);
+    lv_image_set_src(obj, src);
+    return obj;
+}
+
+static void scene_images(lv_obj_t *s)
+{
+    const void *sources[] = {&argb_image, &rgb565_image, &a8_image};
+    for (int i = 0; i < 3; i++) {
+        int y = 20 + i * 100;
+        image(s, 10, y, sources[i]);
+        lv_obj_set_style_image_opa(image(s, 90, y, sources[i]), LV_OPA_50, 0);
+        lv_obj_t *obj = image(s, 170, y, sources[i]);
+        lv_obj_set_style_image_recolor(obj, lv_palette_main(LV_PALETTE_RED), 0);
+        lv_obj_set_style_image_recolor_opa(obj, LV_OPA_50, 0);
+        lv_image_set_scale(image(s, 270, y, sources[i]), 384);
+        lv_image_set_scale(image(s, 370, y, sources[i]), 160);
+        lv_image_set_rotation(image(s, 460, y, sources[i]), 300);
+        lv_image_set_rotation(image(s, 550, y, sources[i]), 900);
+    }
+    lv_obj_t *tiled = image(s, 10, 330, &argb_image);
+    lv_obj_set_size(tiled, 300, 130);
+    lv_image_set_inner_align(tiled, LV_IMAGE_ALIGN_TILE);
+    static uint8_t pixels[LV_CANVAS_BUF_SIZE(200, 120, 32, 4) + 64];
+    lv_obj_t *canvas = lv_canvas_create(s);
+    lv_obj_set_pos(canvas, 330, 340);
+    lv_canvas_set_buffer(canvas, pixels, sizeof(pixels), 200, 120, LV_COLOR_FORMAT_ARGB8888);
+    lv_canvas_fill_bg(canvas, lv_palette_lighten(LV_PALETTE_YELLOW, 2), LV_OPA_COVER);
+    lv_layer_t layer;
+    lv_canvas_init_layer(canvas, &layer);
+    lv_draw_label_dsc_t label;
+    lv_draw_label_dsc_init(&label);
+    label.text = "Canvas vẽ sẵn";
+    lv_area_t area = {10, 10, 190, 60};
+    lv_draw_label(&layer, &label, &area);
+    lv_canvas_finish_layer(canvas, &layer);
+}
+
+static void scene_layers(lv_obj_t *s)
+{
+    /* Shadows. */
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *card = box(s, 30 + i * 150, 30, 100 + i * 8, 70, lv_color_white());
+        lv_obj_set_style_radius(card, i * 8, 0);
+        lv_obj_set_style_shadow_width(card, 10 + i * 8, 0);
+        lv_obj_set_style_shadow_spread(card, i, 0);
+        lv_obj_set_style_shadow_offset_y(card, i * 3, 0);
+        lv_obj_set_style_shadow_opa(card, LV_OPA_50, 0);
+    }
+    /* Layer opacity: the children must not show through each other. */
+    lv_obj_t *group = box(s, 20, 140, 180, 100, lv_palette_main(LV_PALETTE_BLUE));
+    lv_obj_set_style_opa_layered(group, LV_OPA_50, 0);
+    lv_obj_set_style_radius(group, 12, 0);
+    box(group, 20, 20, 90, 50, lv_palette_main(LV_PALETTE_RED));
+    text(group, 40, 40, 20, "Lớp mờ");
+    /* Transformed layers. */
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *obj = box(s, 250 + i * 190, 150, 130, 70, lv_palette_main(LV_PALETTE_GREEN));
+        lv_obj_set_style_radius(obj, 10, 0);
+        text(obj, 10, 20, 18, i ? "Phóng to" : "Xoay nghiêng");
+        if (i) lv_obj_set_style_transform_scale(obj, 320, 0);
+        else lv_obj_set_style_transform_rotation(obj, 150, 0);
+    }
+    /* Rounded clipping of children. */
+    lv_obj_t *clipped = box(s, 20, 260, 160, 100, lv_color_white());
+    lv_obj_set_style_radius(clipped, 40, 0);
+    lv_obj_set_style_clip_corner(clipped, true, 0);
+    box(clipped, 0, 0, 100, 50, lv_palette_main(LV_PALETTE_PURPLE));
+    box(clipped, 60, 50, 100, 50, lv_palette_main(LV_PALETTE_ORANGE));
+    /* Nested scrolling containers. */
+    lv_obj_t *outer = lv_obj_create(s);
+    lv_obj_set_pos(outer, 210, 270);
+    lv_obj_set_size(outer, 200, 180);
+    lv_obj_t *inner = lv_obj_create(outer);
+    lv_obj_set_size(inner, 220, 120);
+    for (int i = 0; i < 8; i++) text(inner, 0, i * 24, 0, "Dòng cuộn lồng nhau dài quá khung");
+    lv_obj_update_layout(s);
+    lv_obj_scroll_to_y(inner, 37, LV_ANIM_OFF);
+    /* Unsupported by the SDL3 unit: drawn by software after a readback. */
+    lv_obj_t *blend = box(s, 430, 270, 120, 90, lv_palette_main(LV_PALETTE_YELLOW));
+    lv_obj_set_style_blend_mode(blend, LV_BLEND_MODE_ADDITIVE, 0);
+    lv_obj_t *shadowed = text(s, 430, 390, 28, "Bóng chữ");
+    lv_obj_set_style_drop_shadow_opa(shadowed, LV_OPA_50, 0);
+    lv_obj_set_style_drop_shadow_radius(shadowed, 4, 0);
+    lv_obj_set_style_drop_shadow_offset_y(shadowed, 3, 0);
+}
+
+static void draw_custom(lv_event_t *event)
+{
+    lv_layer_t *layer = lv_event_get_layer(event);
+    lv_draw_triangle_dsc_t triangle;
+    lv_draw_triangle_dsc_init(&triangle);
+    triangle.color = lv_palette_main(LV_PALETTE_RED);
+    triangle.p[0] = (lv_point_precise_t){20, 20};
+    triangle.p[1] = (lv_point_precise_t){150, 60};
+    triangle.p[2] = (lv_point_precise_t){60, 140};
+    lv_draw_triangle(layer, &triangle);
+    triangle.grad.dir = LV_GRAD_DIR_VER;
+    triangle.grad.stops_count = 2;
+    triangle.grad.stops[0] = (lv_grad_stop_t){lv_palette_main(LV_PALETTE_BLUE), LV_OPA_COVER, 0};
+    triangle.grad.stops[1] = (lv_grad_stop_t){lv_palette_main(LV_PALETTE_GREEN), LV_OPA_50, 255};
+    for (int i = 0; i < 3; i++) triangle.p[i].x += 160;
+    lv_draw_triangle(layer, &triangle);
+    lv_draw_letter_dsc_t letter;
+    lv_draw_letter_dsc_init(&letter);
+    letter.font = lsaf_font(LSAF_FONT_SANS, 40);
+    letter.unicode = 0x1EC6;
+    letter.color = lv_color_black();
+    letter.rotation = 200;
+    lv_point_t at = {360, 40};
+    lv_draw_letter(layer, &letter, &at);
+}
+
+static void scene_custom(lv_obj_t *s)
+{
+    lv_obj_t *canvas = box(s, 0, 0, WIDTH, 170, lv_color_white());
+    lv_obj_add_event_cb(canvas, draw_custom, LV_EVENT_DRAW_MAIN_END, NULL);
+    for (int i = 0; i < 12; i++)
+        box(s, 20 + i * 40, 200 + (i % 3) * 20, 30, 120, lv_palette_main((lv_palette_t)i));
+    lv_obj_t *glass = box(s, 40, 240, 400, 100, lv_color_white());
+    lv_obj_set_style_bg_opa(glass, LV_OPA_20, 0);
+    lv_obj_set_style_radius(glass, 16, 0);
+    lv_obj_set_style_blur_radius(glass, 12, 0);
+    lv_obj_set_style_blur_backdrop(glass, true, 0);
+    text(glass, 20, 30, 24, "Kính mờ phía sau");
+}
+
+static void flush_reference(lv_display_t *display, const lv_area_t *area, uint8_t *data)
+{
+    (void)area;
+    (void)data;
+    lv_display_flush_ready(display);
+}
+
+static void save(const char *scene, const char *kind, uint32_t *pixels)
+{
+    if (!output) return;
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/%s-%s.bmp", output, scene, kind);
+    SDL_Surface *surface = SDL_CreateSurfaceFrom(WIDTH, HEIGHT, SDL_PIXELFORMAT_XRGB8888, pixels, WIDTH * 4);
+    if (surface) SDL_SaveBMP(surface, path);
+    SDL_DestroySurface(surface);
+}
+
+static void capture(lv_display_t *display, uint32_t *pixels)
+{
+    lv_refr_now(display);
+    lv_draw_buf_mapping_t map;
+    if (lv_draw_buf_map(lv_display_get_buf_active(display), NULL, LV_DRAW_BUF_ACCESS_READ, &map) != LV_RESULT_OK) exit(1);
+    for (int y = 0; y < HEIGHT; y++) SDL_memcpy(pixels + y * WIDTH, map.data + y * map.stride, WIDTH * 4);
+    lv_draw_buf_unmap(&map);
+}
+
+/* Images replaced in the same memory, as after freeing and loading another,
+ * and a radius larger than any cached corner of the other scenes. */
+static int revision;
+
+static void scene_reload(lv_obj_t *s)
+{
+    static uint32_t pixels[64 * 64];
+    static lv_image_dsc_t reused = {
+        .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_ARGB8888, .w = 64, .h = 64, .stride = 256},
+        .data_size = sizeof(pixels), .data = (const uint8_t *)pixels};
+    for (int i = 0; i < 64 * 64; i++) pixels[i] = revision ? 0xff2060c0 : 0xffc06020;
+    revision ^= 1;
+    lv_obj_t *circle = box(s, -1500, 100, 3000, 3000, lv_palette_main(LV_PALETTE_TEAL));
+    lv_obj_set_style_radius(circle, LV_RADIUS_CIRCLE, 0);
+    image(s, 40, 20, &reused);
+}
+
+/* Change a few widgets so only their areas are redrawn over the kept frame. */
+static void touch(void)
+{
+    lv_obj_t *screen = lv_screen_active();
+    for (uint32_t i = 0; i < lv_obj_get_child_count(screen); i += 3) {
+        lv_obj_t *child = lv_obj_get_child(screen, i);
+        lv_obj_set_x(child, lv_obj_get_x(child) + 3);
+    }
+    lv_anim_delete_all();
+}
+
+static void render(lv_display_t *display, void (*scene)(lv_obj_t *screen), uint32_t *pixels)
+{
+    lv_display_set_default(display);
+    lv_obj_t *screen = lv_screen_active();
+    lv_obj_clean(screen);
+    lv_anim_delete_all(); /* spinners and cursors must not differ by their timing */
+    scene(screen);
+    lv_anim_delete_all();
+    lv_obj_invalidate(screen);
+    capture(display, pixels);
+}
+
+static bool compare(const char *name, double limit, const lv_draw_sdl3_stats_t *stats)
+{
+    static uint32_t difference[WIDTH * HEIGHT];
+    int outside = 0, largest = 0;
+    for (int i = 0; i < WIDTH * HEIGHT; i++) {
+        int delta = 0;
+        for (int c = 0; c < 24; c += 8)
+            delta = SDL_max(delta, abs((int)(reference[i] >> c & 255) - (int)(actual[i] >> c & 255)));
+        largest = SDL_max(largest, delta);
+        outside += delta > TOLERANCE;
+        difference[i] = delta > TOLERANCE ? 0xffff0000 : (reference[i] >> 2 & 0x3f3f3f);
+    }
+    double percent = 100.0 * outside / (WIDTH * HEIGHT);
+    uint64_t fallbacks = 0;
+    for (int i = 0; i < LV_DRAW_DSC_TYPE_COUNT; i++) fallbacks += stats->fallbacks[i];
+    printf("%-9s %s: %.3f%% of pixels differ by more than %d (largest %d), %d fallbacks\n", name,
+           percent <= limit ? "ok  " : "FAIL", percent, TOLERANCE, largest, (int)fallbacks);
+    save(name, "software", reference);
+    save(name, "sdl3", actual);
+    save(name, "difference", difference);
+    return percent <= limit;
+}
+
+static uint32_t unit_count(void)
+{
+    uint32_t count = 0;
+    for (lv_draw_unit_t *unit = NULL; (unit = lv_draw_unit_get_next(unit)) != NULL;) count++;
+    return count;
+}
+
+/* Windows come and go, resize and lose their textures. */
+static bool lifecycle(void)
+{
+    lsaf_window_t *main_window = lsaf_window_get_main();
+    uint32_t units = 0;
+    for (int i = 0; i < 40; i++) {
+        lsaf_window_t *window = lsaf_window_create("LSAF lifecycle", 300 + i, 200);
+        if (!window) return false;
+        scene_layers(lv_screen_active());
+        lv_refr_now(lsaf_window_get_display(window));
+        if (!units) units = unit_count();
+        lsaf_window_destroy(window);
+        lsaf_window_reap();
+        lsaf_window_make_current(main_window);
+    }
+    if (unit_count() != units) return false; /* released units must be reused */
+
+    lsaf_window_t *window = lsaf_window_create("LSAF resize", 320, 240);
+    if (!window || !lsaf_window_set_resizable(window, true)) return false;
+    lv_display_t *display = lsaf_window_get_display(window);
+    scene_images(lv_screen_active());
+    for (int i = 0; i < 20; i++) {
+        SDL_SetWindowSize(window->window, 320 + i * 40, 240 + i * 20);
+        SDL_SyncWindow(window->window);
+        lsaf_sdl_display_resize(window);
+        lv_refr_now(display);
+    }
+    lsaf_sdl_display_reset(window);
+    lv_obj_invalidate(lv_screen_active());
+    lv_refr_now(display);
+    const lv_draw_sdl3_stats_t *stats = lv_draw_sdl3_get_stats(display);
+    bool ok = stats && lv_display_get_horizontal_resolution(display) >= 320;
+    lv_draw_sdl3_print_stats(display, 1);
+    lsaf_window_destroy(window);
+    lsaf_window_reap();
+    lsaf_window_make_current(main_window);
+    return ok;
+}
+
+int main(int argc, char **argv)
+{
+    output = argc > 1 ? argv[1] : NULL;
+    for (int y = 0; y < 64; y++) {
+        for (int x = 0; x < 64; x++) {
+            int i = y * 64 + x;
+            uint32_t alpha = (x - 32) * (x - 32) + (y - 32) * (y - 32) < 900 ? 255 : (x + y) * 2;
+            argb[i] = alpha << 24 | (x * 4) << 16 | (y * 4) << 8 | 0x80;
+            rgb565[i] = (uint16_t)((x / 2) << 11 | y << 5 | 16);
+            a8[i] = (uint8_t)((x / 8 + y / 8) % 2 ? 255 : x * 2);
+        }
+    }
+    if (!lsaf_init("LSAF render test", WIDTH, HEIGHT)) return 1;
+    lv_display_t *accelerated = lv_display_get_default();
+
+    static uint32_t buffer[WIDTH * HEIGHT + 64];
+    lv_display_t *software = lv_display_create(WIDTH, HEIGHT);
+    lv_display_set_color_format(software, LV_COLOR_FORMAT_XRGB8888);
+    lv_display_set_buffers(software, buffer, NULL, sizeof(buffer), LV_DISPLAY_RENDER_MODE_DIRECT);
+    lv_display_set_flush_cb(software, flush_reference);
+    lsaf_theme_attach(software);
+    lv_display_set_dpi(software, lv_display_get_dpi(accelerated));
+
+    static const struct {
+        const char *name;
+        void (*draw)(lv_obj_t *screen);
+        double limit; /* percentage of pixels allowed outside the tolerance */
+    } scenes[] = {
+        {"rects", scene_rects, 0}, {"text", scene_text, 0}, {"widgets", scene_widgets, 0.15},
+        {"images", scene_images, 0.35}, {"layers", scene_layers, 0.15},
+        {"custom", scene_custom, 0.15}, {"reload", scene_reload, 0}, {"reload2", scene_reload, 0},
+    };
+    int failures = 0;
+    for (size_t s = 0; s < SDL_arraysize(scenes); s++) {
+        int before = revision;
+        render(software, scenes[s].draw, reference);
+        revision = before;
+        lv_draw_sdl3_reset_stats(accelerated);
+        render(accelerated, scenes[s].draw, actual);
+
+        failures += !compare(scenes[s].name, scenes[s].limit, lv_draw_sdl3_get_stats(accelerated));
+
+        char name[32];
+        snprintf(name, sizeof(name), "%s+", scenes[s].name);
+        lv_display_set_default(software);
+        touch();
+        capture(software, reference);
+        lv_display_set_default(accelerated);
+        lv_draw_sdl3_reset_stats(accelerated);
+        touch();
+        capture(accelerated, actual);
+        failures += !compare(name, scenes[s].limit, lv_draw_sdl3_get_stats(accelerated));
+    }
+    lv_display_delete(software);
+    bool alive = lifecycle();
+    printf("lifecycle %s\n", alive ? "ok" : "FAIL");
+    failures += !alive;
+    lsaf_deinit();
+    return failures != 0;
+}
