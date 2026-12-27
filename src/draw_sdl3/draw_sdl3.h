@@ -25,9 +25,9 @@ lv_draw_unit_t *lv_draw_sdl3_create(SDL_Renderer *renderer);
 /* Delete the unit's displays and buffers first, then call this before
  * destroying the renderer. */
 void lv_draw_sdl3_destroy(lv_draw_unit_t *unit);
-/* Drop cached textures, for example after a renderer device reset, or after
- * destroying a font or editing a few pixels of a large image in place. */
+/* Drop all cached textures for this unit, for example after a device reset. */
 void lv_draw_sdl3_drop_caches(lv_draw_unit_t *unit);
+void lv_draw_sdl3_drop_font(lv_draw_unit_t *unit, const lv_font_t *font);
 /* NULL if the buffer is in CPU memory. */
 SDL_Texture *lv_draw_sdl3_get_texture(const lv_draw_buf_t *buffer);
 

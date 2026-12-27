@@ -25,7 +25,7 @@ static lv_obj_t *target, *chart;
 static lv_chart_series_t *series[3];
 static uint32_t image_pixels[IMAGE_SIZE * IMAGE_SIZE];
 static const lv_image_dsc_t image = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_ARGB8888,
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .flags = LSAF_IMAGE_CACHEABLE, .cf = LV_COLOR_FORMAT_ARGB8888,
                .w = IMAGE_SIZE, .h = IMAGE_SIZE, .stride = IMAGE_SIZE * 4},
     .data_size = sizeof(image_pixels),
     .data = (const uint8_t *)image_pixels,

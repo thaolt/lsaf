@@ -1,6 +1,5 @@
-/* Images and layer composition. Images in memory are converted and uploaded
- * once. Files and draw buffers, such as a canvas, can change at any time and
- * are uploaded each time they are drawn. */
+/* Only explicitly stable image descriptors keep converted textures across draws. */
+#include "lsaf.h"
 #include "draw_sdl3_private.h"
 #include "src/draw/sw/lv_draw_sw_private.h"
 
@@ -121,48 +120,24 @@ static void composite(sdl_unit_t *u, const lv_layer_t *layer, SDL_Texture *textu
         sdl3_failure(u, SDL_GetError());
 }
 
-/* Applications may reuse the memory of an image for another one without
- * telling LVGL, so the key samples the content: all of a small image, about a
- * thousand words of a large one. */
-static uint32_t fingerprint(const uint8_t *data, uint32_t size)
-{
-    uint32_t hash = 2166136261u, words = size / 4;
-    uint32_t step = words / 1024 + 1;
-    for (uint32_t i = 0; i < words; i += step) {
-        uint32_t word;
-        SDL_memcpy(&word, data + i * 4, 4);
-        hash = (hash ^ word) * 16777619u;
-    }
-    for (uint32_t i = size > 16 ? size - 16 : 0; i < size; i++) hash = (hash ^ data[i]) * 16777619u;
-    return hash;
-}
-
-/* The key of a cacheable source, an image in memory. */
+/* The descriptor is the identity used by lv_image_cache_drop(). Include
+ * rendering variants so dropping one descriptor removes every recolor. */
 static bool image_key(const lv_draw_image_dsc_t *dsc, cache_key_t *key)
 {
-    SDL_zerop(key);
     if (lv_image_src_get_type(dsc->src) != LV_IMAGE_SRC_VARIABLE) return false;
     const lv_image_dsc_t *image = dsc->src;
+    if (!(image->header.flags & LSAF_IMAGE_CACHEABLE)) return false;
+    SDL_zerop(key);
     key->kind = KEY_IMAGE;
-    key->ptr = image->data;
+    key->ptr = image;
     key->v[0] = image->header.w;
     key->v[1] = image->header.h;
-    key->v[2] = image->header.cf | image->header.stride << 16;
+    key->v[2] = image->header.cf | ((uint32_t)image->header.stride << 16);
     if (dsc->recolor_opa > LV_OPA_MIN) {
         key->v[3] = dsc->recolor.red << 16 | dsc->recolor.green << 8 | dsc->recolor.blue;
         key->v[4] = dsc->recolor_opa;
     }
-    key->v[5] = (int32_t)fingerprint(image->data, image->data_size);
-    return true;
-}
-
-static bool draw_hit(sdl_unit_t *u, const lv_layer_t *layer, const lv_draw_image_dsc_t *dsc, const lv_area_t *area)
-{
-    cache_key_t key;
-    if (!image_key(dsc, &key)) return false;
-    SDL_Texture *texture = sdl3_cache_get(u, &key);
-    if (!texture) return false;
-    composite(u, layer, texture, dsc, area, dsc->header.cf);
+    key->v[5] = image->header.flags;
     return true;
 }
 
@@ -215,16 +190,24 @@ void sdl3_draw_image(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_area_t *c
 {
     sdl_unit_t *u = (sdl_unit_t *)unit;
     if (dsc->opa <= LV_OPA_MIN) return;
+    cache_key_t key;
+    bool cacheable = image_key(dsc, &key);
+    /* Unmarked memory can change without notification. Bypass LVGL's
+     * optional decoded-image cache as well as our texture cache. */
+    const lv_image_decoder_args_t fresh = {.stride_align = LV_DRAW_BUF_STRIDE_ALIGN != 1, .no_cache = true};
+    const lv_image_decoder_args_t *args = !cacheable && lv_image_src_get_type(dsc->src) == LV_IMAGE_SRC_VARIABLE
+                                          ? &fresh : NULL;
     if (dsc->tile) {
-        lv_draw_image_tiled_helper(layer, clip, dsc, coords, image_cb, NULL, u);
+        lv_draw_image_tiled_helper(layer, clip, dsc, coords, image_cb, args, u);
     } else {
-        /* A cache hit avoids decoding the source again. */
-        cache_key_t key;
-        if (image_key(dsc, &key)) {
-            if (!sdl3_begin(u, layer, clip)) return;
-            if (draw_hit(u, layer, dsc, coords)) return;
+        if (cacheable) {
+            SDL_Texture *texture = sdl3_cache_get(u, &key);
+            if (texture) {
+                if (sdl3_begin(u, layer, clip)) composite(u, layer, texture, dsc, coords, dsc->header.cf);
+                return;
+            }
         }
-        lv_draw_image_normal_helper(layer, clip, dsc, coords, image_cb, NULL, u);
+        lv_draw_image_normal_helper(layer, clip, dsc, coords, image_cb, args, u);
     }
 }
 

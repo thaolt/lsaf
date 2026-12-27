@@ -17,6 +17,19 @@ void sdl3_drop_atlas(sdl_unit_t *u)
     atlas_reset(u);
 }
 
+void lv_draw_sdl3_drop_font(lv_draw_unit_t *unit, const lv_font_t *font)
+{
+    sdl_unit_t *u = (sdl_unit_t *)unit;
+    if (!u || !u->atlas || !font) return;
+    for (size_t i = 0; i < ATLAS_SLOTS; i++) {
+        if (u->glyphs[i].font == font) {
+            /* Holes would break linear probing. Rebuild this window's atlas. */
+            sdl3_drop_atlas(u);
+            return;
+        }
+    }
+}
+
 static uint32_t *coverage_pixels(const glyph_t *glyph, const uint8_t *alpha, uint32_t stride)
 {
     if ((size_t)glyph->w * glyph->h > SIZE_MAX / sizeof(uint32_t)) return NULL;

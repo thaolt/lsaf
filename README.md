@@ -322,6 +322,30 @@ if (body) lsaf_set_default_font(body);
 Use precomposed UTF-8 (NFC) for Vietnamese. Tiny TTF does not normalize
 input or provide full shaping for combining sequences.
 
+## Image and font caches
+
+The SDL3 draw unit treats in-memory images as mutable by default. For a
+stable image, set `LSAF_IMAGE_CACHEABLE` in its descriptor's `header.flags`
+before first use. This reserves LVGL's `LV_IMAGE_FLAGS_USER8` bit. Each
+window can then reuse the uploaded texture until the image changes.
+
+For a cached image, invalidate the descriptor before editing its pixels,
+replacing its buffer or freeing it. For example, with a writable pixel array
+and an image widget that already uses the descriptor:
+
+```c
+lsaf_image_invalidate(&photo);
+pixels[index] = new_pixel;
+lv_obj_invalidate(photo_widget);
+```
+
+Call `lsaf_font_invalidate(font)` before changing or destroying a custom
+font. Remove all widget and style references before freeing a resource.
+LSAF-managed fonts need no manual cleanup. Use
+`lsaf_renderer_clear_caches(window)` to release one window's renderer caches.
+These functions run on the UI thread outside drawing callbacks. Invalidation
+and widget redraw are separate. See the [cache policy](docs/sdl3-renderer.md#resource-lifetime).
+
 ## Date picker
 
 Create a date field in the current window. Clicking the calendar icon or

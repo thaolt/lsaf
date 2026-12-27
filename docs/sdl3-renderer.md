@@ -84,19 +84,42 @@ avoids replaying translucent content. The software unit must support the format.
 Builds with FreeType, vector graphics and ThorVG enabled together delegate
 labels to software so outline glyphs can use LVGL's vector setup.
 
+## Resource lifetime
+
+The SDL3 unit skips persistent texture caching for unmarked memory images,
+files and canvases. This makes single-pixel edits visible on the next draw
+without hashing image content. Unmarked memory images handled by the SDL3
+image decoder path also bypass LVGL's optional decoded-image cache.
+
+For embedded assets and other stable descriptors set `LSAF_IMAGE_CACHEABLE`
+in `header.flags` before first use. The image benchmark uses this policy.
+Cache entries belong to the descriptor address, including every recolor.
+Keep both the descriptor and its pixels valid and unchanged until invalidation.
+If multiple descriptors share writable pixels, invalidate each descriptor.
+
+- `lsaf_image_invalidate(&photo)` calls `lv_image_cache_drop(&photo)`.
+  LVGL drops its header and decoded data and notifies every draw unit.
+  Existing direct calls to LVGL work too. `lv_image_cache_drop(NULL)`
+  discards all image entries while retaining shape textures and glyphs.
+- `lsaf_font_invalidate(face)` drops the entire atlas in each window that
+  cached glyphs from the resolved face. Invalidate the actual fallback face
+  if it changes. A font provider's own caches remain its responsibility.
+  Image-based fonts should also invalidate any explicitly cached image sources.
+- `lsaf_renderer_clear_caches(window)` releases that window's textures,
+  glyph atlas and pooled targets. It leaves LVGL's global caches alone.
+  Font and renderer invalidation are no-ops with the software backend.
+
+Use these calls on the UI thread before modifying or releasing the resource.
+They do not remove widget references or schedule redraws. After editing,
+invalidate each affected widget. Reapply the image source or font style if
+its dimensions or metrics change.
+
 ## Limitations
 
 - Only the frames described under verification have been checked.
   `LV_USE_VECTOR_GRAPHIC` and 3D textures are not enabled or handled.
-- Images in memory are cached. A replaced image in the same memory is detected
-  by sampling its content, so a change of a few pixels in a large image can be
-  missed. Draw such images with `lv_canvas`, which is never cached, or call
-  `lv_draw_sdl3_drop_caches()`.
-- Image files are decoded and uploaded on every draw.
-- Glyphs are keyed by font address and metrics. LSAF's fonts live until
-  `lsaf_deinit`. An application that destroys a font and creates another may
-  see stale glyphs until it drops the caches. LSAF has no public call for this
-  yet.
+- Frequently redrawn unmarked images require repeated conversion and upload.
+  Opt stable images into caching when that cost matters.
 - Shapes whose geometry changes every frame, such as a spinner's arc, are
   rasterized and uploaded every frame.
 - Snapshot buffers must be destroyed before their window.

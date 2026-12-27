@@ -226,6 +226,19 @@ static void cache_remove(sdl_unit_t *u, uint32_t i)
     u->cache[i] = u->cache[--u->cache_count];
 }
 
+/* lv_image_cache_drop() sends the original source, or NULL for all images.
+ * Walk backwards because cache_remove fills each hole from the last slot. */
+static void draw_unit_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_INVALIDATE_AREA) return;
+    sdl_unit_t *u = lv_event_get_current_target(event);
+    const void *src = lv_event_get_param(event);
+    for (uint32_t i = u->cache_count; i > 0; i--) {
+        const cache_key_t *key = &u->cache[i - 1].key;
+        if (key->kind == KEY_IMAGE && (!src || key->ptr == src)) cache_remove(u, i - 1);
+    }
+}
+
 SDL_Texture *sdl3_cache_get(sdl_unit_t *u, const cache_key_t *key)
 {
     for (uint32_t i = 0; i < u->cache_count; i++) {
@@ -463,6 +476,7 @@ lv_draw_unit_t *lv_draw_sdl3_create(SDL_Renderer *renderer)
         if (!u) return NULL;
         u->base.name = "SDL3";
         u->base.draw_cbs = &callbacks;
+        u->base.event_cb = draw_unit_event;
         u->base.fallback = lv_draw_sw_get_draw_unit();
         u->base.explicit_only = true;
         u->base.layer_alpha_cf = LV_COLOR_FORMAT_ARGB8888_PREMULTIPLIED;

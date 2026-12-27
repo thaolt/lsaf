@@ -3,6 +3,32 @@
 static lsaf_window_t *windows;
 static lsaf_window_t *main_window;
 
+void lsaf_image_invalidate(const lv_image_dsc_t *image)
+{
+    /* LVGL broadcasts the drop to all draw units, including other windows. */
+    if (image && lv_is_initialized()) lv_image_cache_drop(image);
+}
+
+void lsaf_font_invalidate(const lv_font_t *font)
+{
+#ifdef LSAF_RENDERER_SDL3
+    if (!font) return;
+    for (lsaf_window_t *win = windows; win; win = win->next)
+        lv_draw_sdl3_drop_font(win->draw_unit, font);
+#else
+    (void)font;
+#endif
+}
+
+void lsaf_renderer_clear_caches(lsaf_window_t *window)
+{
+#ifdef LSAF_RENDERER_SDL3
+    if (window && !window->closing) lv_draw_sdl3_drop_caches(window->draw_unit);
+#else
+    (void)window;
+#endif
+}
+
 static void free_window(lsaf_window_t *win)
 {
     if (win == main_window) main_window = NULL;

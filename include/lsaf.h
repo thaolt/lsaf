@@ -49,6 +49,20 @@ const lv_font_t *lsaf_get_default_font(void);
  * while in use. Explicit widget styles take precedence. */
 bool lsaf_set_default_font(const lv_font_t *font);
 
+/* Opt a stable lv_image_dsc_t into renderer caching via header.flags.
+ * Unmarked images can change between draws. LSAF reserves this LVGL user bit. */
+#define LSAF_IMAGE_CACHEABLE LV_IMAGE_FLAGS_USER8
+
+/* UI thread, between initialization and shutdown, outside drawing callbacks.
+ * Invalidate before changing, reusing or freeing a cached resource. Image
+ * invalidation also drops LVGL's decoded image and header. Font invalidation
+ * clears renderer glyphs for the supplied face, including its use as a fallback.
+ * Neither call frees the source or schedules a widget redraw. */
+void lsaf_image_invalidate(const lv_image_dsc_t *image);
+void lsaf_font_invalidate(const lv_font_t *font);
+/* Release one window's renderer caches. Does not clear LVGL's global caches. */
+void lsaf_renderer_clear_caches(lsaf_window_t *window);
+
 /* Calendar field for the current window. Labels are optional, borrowed for the
  * field lifetime. Weekdays start with Sunday regardless of LVGL week layout.
  * The field starts at today. A zero date displays the optional empty label.

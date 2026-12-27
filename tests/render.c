@@ -53,8 +53,8 @@ static bool test_metrics(const lv_font_t *font, lv_font_glyph_dsc_t *g, uint32_t
 {
     (void)font;
     (void)next;
-    if (c != 'W' && c != 'I' && c != 'H') return false;
-    uint16_t width = c == 'I' ? 64 : c == 'W' ? 300 : 1200;
+    if (c != 'W' && c != 'I' && c != 'H' && c != 'M') return false;
+    uint16_t width = c == 'I' ? 64 : c == 'W' ? 300 : c == 'H' ? 1200 : 32;
     *g = (lv_font_glyph_dsc_t){
         .format = c == 'I' ? LV_FONT_GLYPH_FORMAT_IMAGE : LV_FONT_GLYPH_FORMAT_A8,
         .box_w = width, .box_h = c == 'I' ? 64 : 32,
@@ -376,8 +376,10 @@ static void scene_reload(lv_obj_t *s)
     static lv_image_dsc_t reused = {
         .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_ARGB8888, .w = 64, .h = 64, .stride = 256},
         .data_size = sizeof(pixels), .data = (const uint8_t *)pixels};
-    for (int i = 0; i < 64 * 64; i++) pixels[i] = revision ? 0xff2060c0 : 0xffc06020;
-    revision ^= 1;
+    for (int i = 0; i < 64 * 64; i++) pixels[i] = revision == 2 ? 0xff2060c0 : 0xffc06020;
+    /* Word 1 was never inspected by the old sampled fingerprint. */
+    if (revision == 1) pixels[1] = 0xff2060c0;
+    revision++;
     lv_obj_t *circle = box(s, -1500, 100, 3000, 3000, lv_palette_main(LV_PALETTE_TEAL));
     lv_obj_set_style_radius(circle, LV_RADIUS_CIRCLE, 0);
     image(s, 40, 20, &reused);
@@ -421,13 +423,83 @@ static bool compare(const char *name, double limit, const lv_draw_sdl3_stats_t *
     double percent = 100.0 * outside / (WIDTH * HEIGHT);
     uint64_t fallbacks = 0;
     for (int i = 0; i < LV_DRAW_DSC_TYPE_COUNT; i++) fallbacks += stats->fallbacks[i];
-    printf("%-9s %s: %.3f%% of pixels differ by more than %d (largest %d), %d early, %d runtime, %d failures\n", name,
-           percent <= limit ? "ok  " : "FAIL", percent, TOLERANCE, largest, (int)fallbacks,
+    printf("%-9s %s: %d pixels (%.3f%%) differ by more than %d (largest %d), %d early, %d runtime, %d failures\n", name,
+           percent <= limit && !stats->draw_failures ? "ok  " : "FAIL", outside, percent, TOLERANCE, largest, (int)fallbacks,
            (int)stats->runtime_fallbacks, (int)stats->draw_failures);
     save(name, "software", reference);
     save(name, "sdl3", actual);
     save(name, "difference", difference);
     return percent <= limit && !stats->draw_failures;
+}
+
+static lv_image_dsc_t photo, other;
+static lv_font_t face;
+
+static void scene_resources(lv_obj_t *s)
+{
+    image(s, 10, 10, &photo);
+    lv_obj_t *tinted = image(s, 90, 10, &photo);
+    lv_obj_set_style_image_recolor(tinted, lv_color_black(), 0);
+    lv_obj_set_style_image_recolor_opa(tinted, LV_OPA_50, 0);
+    image(s, 170, 10, &other);
+    lv_obj_set_style_text_font(text(s, 10, 100, 0, "M"), &face, 0);
+}
+
+static bool check_resources(lsaf_window_t *win, const char *name, int misses, bool cold_font)
+{
+    lsaf_window_make_current(win);
+    lv_draw_sdl3_reset_stats(win->display);
+    render(win->display, scene_resources, actual);
+    const lv_draw_sdl3_stats_t *stats = lv_draw_sdl3_get_stats(win->display);
+    bool match = compare(name, 0, stats);
+    if (stats->cache_misses != (uint64_t)misses || stats->cache_hits != (uint64_t)(3 - misses) ||
+        (stats->glyph_misses > 0) != cold_font) {
+        printf("%s FAIL: unexpected texture or font eviction (%u misses, %u hits, %u glyph misses)\n",
+               name, (unsigned)stats->cache_misses, (unsigned)stats->cache_hits, (unsigned)stats->glyph_misses);
+        return false;
+    }
+    return match;
+}
+
+static int resource_lifetime(lv_display_t *software)
+{
+    lsaf_window_t *main = lsaf_window_get_main();
+    lsaf_window_t *second = lsaf_window_create("LSAF resources", WIDTH, HEIGHT);
+    if (!second) return 1;
+    static uint32_t pixels[64 * 64];
+    photo = other = argb_image;
+    photo.header.flags = other.header.flags = LSAF_IMAGE_CACHEABLE;
+    photo.data = (const uint8_t *)pixels;
+    for (size_t i = 0; i < SDL_arraysize(pixels); i++) pixels[i] = 0xff2060c0;
+    face = (lv_font_t){.get_glyph_dsc = test_metrics, .get_glyph_bitmap = test_bitmap,
+                       .line_height = 64, .static_bitmap = 1};
+    render(software, scene_resources, reference);
+    int failures = !check_resources(main, "cold", 3, true);
+    failures += !check_resources(second, "cold2", 3, true);
+    failures += !check_resources(main, "warm", 0, false);
+
+    lsaf_image_invalidate(&photo);
+    pixels[1] = 0xffffffff;
+    render(software, scene_resources, reference);
+    failures += !check_resources(main, "image", 2, false);
+    failures += !check_resources(second, "image2", 2, false);
+
+    lsaf_font_invalidate(&face);
+    SDL_memset(wide, 64, sizeof(wide)); /* same face, metrics and glyph ID */
+    render(software, scene_resources, reference);
+    failures += !check_resources(main, "font", 0, true);
+    failures += !check_resources(second, "font2", 0, true);
+
+    lsaf_renderer_clear_caches(main);
+    failures += !check_resources(second, "isolated", 0, false);
+    failures += !check_resources(main, "cleared", 3, true);
+    lv_image_cache_drop(NULL);
+    failures += !check_resources(main, "drop-all", 3, false);
+    failures += !check_resources(second, "drop-all2", 3, false);
+    lsaf_window_destroy(second);
+    lsaf_window_reap();
+    lsaf_window_make_current(main);
+    return failures;
 }
 
 /* Repeating exactly the same glyphs must rebuild a discarded atlas even
@@ -553,7 +625,8 @@ int main(int argc, char **argv)
         {"rects", scene_rects, 0}, {"text", scene_text, 0}, {"widgets", scene_widgets, 0.15},
         {"fallback", scene_fallback, 0},
         {"images", scene_images, 0.35}, {"layers", scene_layers, 0.15},
-        {"custom", scene_custom, 0.15}, {"reload", scene_reload, 0}, {"reload2", scene_reload, 0},
+        {"custom", scene_custom, 0.15}, {"reload", scene_reload, 0}, {"one-pixel", scene_reload, 0},
+        {"reload2", scene_reload, 0},
     };
     int failures = 0;
     for (size_t s = 0; s < SDL_arraysize(scenes); s++) {
@@ -582,6 +655,7 @@ int main(int argc, char **argv)
         capture(accelerated, actual);
         failures += !compare(name, scenes[s].limit, lv_draw_sdl3_get_stats(accelerated));
     }
+    failures += resource_lifetime(software);
     failures += atlas_lifetime(software);
     lv_display_delete(software);
     bool alive = lifecycle();
