@@ -2,21 +2,15 @@
 #define LSAF_SDL_DRIVER_H
 
 #include "textedit/textedit.h"
-#ifdef LSAF_RENDERER_SDL3
 #include "draw_sdl3/draw_sdl3.h"
-#endif
 
 struct lsaf_window {
     SDL_Window *window;
     SDL_WindowID id;
     SDL_Renderer *renderer;
-    SDL_Texture *texture;
-    uint32_t *pixels;
     lv_draw_buf_t *draw_buffer;
-#ifdef LSAF_RENDERER_SDL3
     lv_draw_unit_t *draw_unit;
     uint64_t presented_frames;
-#endif
     lv_display_t *display;
     lv_group_t *group;
     lv_indev_t *mouse;
@@ -48,9 +42,7 @@ bool lsaf_theme_attach(lv_display_t *display);
 void lsaf_fonts_destroy(void);
 lsaf_window_t *lsaf_window_create_internal(const char *title, int width, int height, bool resizable);
 void lsaf_sdl_display_resize(lsaf_window_t *win);
-#ifdef LSAF_RENDERER_SDL3
 void lsaf_sdl_display_reset(lsaf_window_t *win);
-#endif
 bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, int height);
 bool lsaf_sdl_mouse_create(lsaf_window_t *win);
 typedef struct {

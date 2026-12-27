@@ -2,7 +2,7 @@ SDK ?= $(or $(ANDROID_HOME),$(ANDROID_SDK_ROOT),$(HOME)/Android/Sdk)
 NDK ?= $(lastword $(sort $(wildcard $(SDK)/ndk/*)))
 TOOLS ?= $(SDK)/build-tools/36.0.0
 ANDROID_JAR := $(SDK)/platforms/android-36/android.jar
-OUT := build/android$(RENDERER_SUFFIX)
+OUT := build/android
 ANDROID_DIR := $(LSAF_ROOT)/platform/android
 JAVA_SRC := $(LSAF_ROOT)/SDL/android-project/app/src/main/java/org/libsdl/app
 ADB := $(SDK)/platform-tools/adb
@@ -15,7 +15,7 @@ endef
 native:
 	$(NDK)/ndk-build -j8 NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=$(ANDROID_DIR)/Android.mk \
 	    NDK_APPLICATION_MK=$(ANDROID_DIR)/Application.mk NDK_OUT=$(OUT)/ndk NDK_LIBS_OUT=$(OUT)/libs \
-	    RENDERER=$(RENDERER) LSAF_APPS="$(APPS)" $(foreach app,$(APPS),$(call module_options,$(app)))
+	    LSAF_APPS="$(APPS)" $(foreach app,$(APPS),$(call module_options,$(app)))
 
 $(OUT)/classes.dex: $(wildcard $(JAVA_SRC)/*.java) $(ANDROID_DIR)/LsafActivity.java $(LSAF_ROOT)/mk/android.mk
 	mkdir -p $(OUT)/classes
@@ -23,7 +23,6 @@ $(OUT)/classes.dex: $(wildcard $(JAVA_SRC)/*.java) $(ANDROID_DIR)/LsafActivity.j
 	jar cf $(OUT)/sdl.jar -C $(OUT)/classes .
 	$(TOOLS)/d8 --min-api 24 --lib $(ANDROID_JAR) --output $(OUT) $(OUT)/sdl.jar
 
-# Both renderers update the same debug installation.
 KEYSTORE ?= build/android/debug.keystore
 $(KEYSTORE):
 	mkdir -p $(dir $@)

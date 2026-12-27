@@ -26,10 +26,8 @@ static void fit_safe_area(lsaf_window_t *win)
 {
     SDL_Rect area;
     if (!drawable_area(win, &area)) return;
-#ifdef LSAF_RENDERER_SDL3
     /* The viewport and scale belong to the window, not a draw target. */
     SDL_SetRenderTarget(win->renderer, NULL);
-#endif
     int width = lv_display_get_horizontal_resolution(win->display);
     int height = lv_display_get_vertical_resolution(win->display);
     float scale = win->resizable ? 1.0f : SDL_min((float)area.w / width, (float)area.h / height);
@@ -61,7 +59,6 @@ static void present(lsaf_window_t *win, SDL_Texture *texture)
     SDL_RenderPresent(win->renderer);
 }
 
-#ifdef LSAF_RENDERER_SDL3
 /* The display's buffer is a render target which keeps its content, so LVGL
  * redraws only invalidated areas and each frame is presented once. */
 static void flush(lv_display_t *display, const lv_area_t *area, lv_draw_buf_t *buffer)
@@ -114,41 +111,6 @@ void lsaf_sdl_display_reset(lsaf_window_t *win)
     lv_draw_buf_t *buffer = create_buffer(win, width, height);
     if (buffer) use_buffer(win, buffer);
 }
-#else
-static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *data)
-{
-    (void)area;
-    lsaf_window_t *win = lv_display_get_driver_data(display);
-    int pitch = lv_display_get_horizontal_resolution(display) * sizeof(uint32_t);
-    SDL_UpdateTexture(win->texture, NULL, data, pitch);
-    present(win, win->texture);
-    lv_display_flush_ready(display);
-}
-
-static bool attach_display(lsaf_window_t *win, int width, int height)
-{
-    win->texture = SDL_CreateTexture(win->renderer, SDL_PIXELFORMAT_XRGB8888,
-                                     SDL_TEXTUREACCESS_STREAMING, width, height);
-    uint32_t size = (uint32_t)((uint64_t)width * height * sizeof(uint32_t));
-    win->pixels = SDL_malloc(size);
-    if (!win->texture || !win->pixels) {
-        SDL_Log("Unable to create display buffer: %s", SDL_GetError());
-        return false;
-    }
-
-    win->display = lv_display_create(width, height);
-    if (!win->display) {
-        return false;
-    }
-    lv_display_set_driver_data(win->display, win);
-    lv_display_set_color_format(win->display, LV_COLOR_FORMAT_XRGB8888);
-    if (lv_display_set_buffers(win->display, win->pixels, NULL, size, LV_DISPLAY_RENDER_MODE_FULL) != LV_RESULT_OK) {
-        return false;
-    }
-    lv_display_set_flush_cb(win->display, flush);
-    return true;
-}
-#endif
 
 bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, int height)
 {
@@ -246,36 +208,12 @@ void lsaf_sdl_display_resize(lsaf_window_t *win)
     }
 
     /* Prepare the entire new surface before notifying any layout callbacks. */
-#ifdef LSAF_RENDERER_SDL3
     lv_draw_buf_t *buffer = create_buffer(win, width, height);
     if (!buffer) {
         SDL_Log("Cannot resize display to %dx%d", width, height);
         return;
     }
     use_buffer(win, buffer);
-#else
-    uint32_t size = (uint32_t)width * height * sizeof(uint32_t);
-    uint32_t *pixels = SDL_malloc(size);
-    SDL_Texture *texture = SDL_CreateTexture(win->renderer, SDL_PIXELFORMAT_XRGB8888,
-                                             SDL_TEXTUREACCESS_STREAMING, width, height);
-    lv_draw_buf_t *buffer = pixels && texture ?
-        lv_draw_buf_import(lv_display_get_draw_buf_interface(win->display), pixels, size, width, height,
-                           LV_COLOR_FORMAT_XRGB8888, width * sizeof(uint32_t), 0) : NULL;
-    if (!buffer) {
-        SDL_Log("Cannot resize display to %dx%d", width, height);
-        if (texture) SDL_DestroyTexture(texture);
-        SDL_free(pixels);
-        return;
-    }
-
-    lv_display_set_draw_buffers(display, buffer, NULL, NULL);
-    if (win->draw_buffer) lv_draw_buf_destroy(win->draw_buffer);
-    win->draw_buffer = buffer;
-    SDL_DestroyTexture(win->texture);
-    SDL_free(win->pixels);
-    win->texture = texture;
-    win->pixels = pixels;
-#endif
 
     lsaf_context_t previous = lsaf_enter_window(win);
     update_density(win);
@@ -296,9 +234,7 @@ bool lsaf_window_set_resizable(lsaf_window_t *win, bool enabled)
     win->resizable = enabled;
     lsaf_sdl_display_resize(win);
 #else
-#ifdef LSAF_RENDERER_SDL3
     SDL_SetRenderTarget(win->renderer, NULL);
-#endif
     if (!SDL_SetRenderLogicalPresentation(win->renderer,
             lv_display_get_horizontal_resolution(win->display),
             lv_display_get_vertical_resolution(win->display),

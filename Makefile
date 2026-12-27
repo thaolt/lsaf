@@ -22,13 +22,11 @@ test-sidebar: $(BUILD)/test-sidebar$(EXE) $(RUNTIME)
 	$(RUNNER) $<
 $(BUILD)/test-sidebar$(EXE): tests/sidebar.c
 
-ifeq ($(RENDERER),sdl3)
 .PHONY: test-render
 test-render: $(BUILD)/test-render$(EXE) $(RUNTIME)
 	$(RUNNER) $<
 $(BUILD)/test-render$(EXE): tests/render.c $(OBJECTS) $(FONT_OBJECT) $(CONFIG)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) tests/render.c $(OBJECTS) $(FONT_OBJECT) $(LDLIBS) -o $@
-endif
 
 .PHONY: bench-render
 bench-render: $(BUILD)/bench-render$(EXE) $(RUNTIME)

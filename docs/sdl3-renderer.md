@@ -1,19 +1,19 @@
 # SDL3 draw unit
 
-`src/draw_sdl3/` is an experimental LVGL draw unit that renders through the
-SDL_Renderer API. It depends on LVGL and SDL3 only. Build it with
-`RENDERER=sdl3`; the software renderer stays the default and is the visual
-reference.
+`src/draw_sdl3/` is the LVGL draw unit that draws every LSAF window. It renders
+through the SDL_Renderer API and depends on LVGL and SDL3 only. Applications need
+no build option.
 
 ```sh
-make -j8 RENDERER=sdl3 sample                  # Linux
-make -f Makefile.macos -j8 RENDERER=sdl3       # macOS
-make -f Makefile.android -j8 RENDERER=sdl3 run-calculator_sample
-make -C path/to/myapp -j8 RENDERER=sdl3 run    # generated projects
+make -j8 sample                                # Linux
+make -f Makefile.macos -j8                     # macOS
+make -f Makefile.android -j8 run-calculator_sample
+make -C path/to/myapp -j8 run                  # generated projects
 ```
 
-Objects go to a separate directory with an `-sdl3` suffix. On Linux the
-sample executables are in `build/linux-sdl3/bin/`.
+SDL chooses the backend when the window is created. It uses a GPU API when one
+works and SDL's software renderer otherwise. Set `SDL_RENDER_DRIVER` to force one,
+for example `SDL_RENDER_DRIVER=software`. LSAF adds no option of its own.
 
 ## Architecture
 
@@ -22,7 +22,7 @@ LVGL draw descriptor -> SDL3 draw unit -> render target texture
                                             -> window (SDL_RenderPresent)
 ```
 
-- Each renderer has its own draw unit, with its own targets, glyph atlas and
+- Each window has its own draw unit, with its own targets, glyph atlas and
   caches. LVGL cannot delete a single unit, so units of closed windows are
   reused.
 - Display and layer buffers are target textures. Images, glyphs and canvases
@@ -59,12 +59,12 @@ targets are pooled, up to 16 textures and 64 MiB.
 
 ## Profiling a running app
 
-Set `LSAF_RENDER_STATS=1` for an SDL3 draw build and close the window normally.
+Set `LSAF_RENDER_STATS=1` and close the window normally.
 Each window logs frame and readback totals, average upload and readback bytes
 per frame, fallback counts, cache activity and draw failures. For example:
 
 ```sh
-LSAF_RENDER_STATS=1 ./build/linux-sdl3/bin/widget_sample
+LSAF_RENDER_STATS=1 ./build/widget_sample
 ```
 
 The readback count covers draw buffer mappings. It excludes the benchmark's
@@ -120,7 +120,6 @@ If multiple descriptors share writable pixels, invalidate each descriptor.
   Image-based fonts should also invalidate any explicitly cached image sources.
 - `lsaf_renderer_clear_caches(window)` releases that window's textures,
   glyph atlas and pooled targets. It leaves LVGL's global caches alone.
-  Font and renderer invalidation are no-ops with the software backend.
 
 Use these calls on the UI thread before modifying or releasing the resource.
 They do not remove widget references or schedule redraws. After editing,
@@ -136,8 +135,10 @@ its dimensions or metrics change.
 - Shapes whose geometry changes every frame, such as a spinner's arc, are
   rasterized and uploaded every frame.
 - Snapshot buffers must be destroyed before their window.
-- SDL's `software` render driver differs visibly from the reference on
-  anti-aliased lines and transformed layers. It is not a target.
+- SDL's `software` render driver draws anti-aliased lines and transformed
+  layers differently from LVGL's CPU renderer. This is accepted: the software
+  driver is what SDL uses when no GPU backend is available. No CPU reference
+  is kept.
 - Many small descriptors cost CPU time to submit. Draw calls are not batched
   beyond what SDL does.
 
@@ -157,25 +158,20 @@ Not yet exercised anywhere: a real renderer device reset, backgrounding on
 mobile, orientation and DPI changes, very large textures and native IME or
 pointer input with this backend.
 
-## Visual tests
+## Tests
 
-`test-render` draws each scene with both renderers, then moves some widgets and
-compares the partial redraw too. The fallback scene mixes ordinary text, an
-oversized glyph, a grayscale image glyph and clipped coverage. The tests also
-exercise cache drops, simulated device resets and draw unit reuse.
-Pass a directory to the executable to get BMP files of both and their
-difference.
+`test-render` draws each scene and then moves some widgets to check the partial
+redraw. The fallback scene mixes ordinary text, an oversized glyph, a grayscale
+image glyph and clipped coverage. The test also exercises cache drops, simulated
+device resets, atlas reuse and draw unit reuse. It fails on draw errors and on
+unexpected cache or atlas behavior. It does not compare pixels, because no CPU
+reference is kept.
 
 ```sh
-make -f Makefile.macos -j8 RENDERER=sdl3 test-render
-mkdir -p /tmp/render && ./build/macos-sdl3/test-render /tmp/render
-SDL_RENDER_DRIVER=opengl ./build/macos-sdl3/test-render
+make -f Makefile.macos -j8 test-render
+SDL_RENDER_DRIVER=software ./build/macos/test-render
+SDL_RENDER_DRIVER=opengl ./build/macos/test-render
 ```
-
-A channel difference up to 8 is accepted for rounding. Each scene also limits
-the share of pixels beyond that. Rectangles, gradients and text differ by at
-most 4. Known differences are anti-aliased edges of slanted lines and of
-rotated or scaled images.
 
 ## Diagnostics
 
@@ -184,15 +180,13 @@ descriptors declined before dispatch (`fallbacks`), software draws within
 accepted descriptors (`runtime_fallbacks`) and errors detected by the SDL3
 unit (`draw_failures`). A fallback count alone cannot confirm correct pixels.
 The statistics also include uploads, readbacks and cache hits. To find whether a
-defect belongs to this backend, compare with a `RENDERER=software` build.
+defect belongs to the SDL driver, compare with another `SDL_RENDER_DRIVER`.
 
 ## Benchmarks
 
 ```sh
 make -f Makefile.macos -j8 bench-render
-make -f Makefile.macos -j8 RENDERER=sdl3 bench-render
 ./build/macos/bench-render chart 3840 2160 200
-./build/macos-sdl3/bench-render chart 3840 2160 200
 ```
 
 The `letters` scenario draws 24 individually positioned glyphs with
@@ -212,6 +206,9 @@ display refresh caps both renderers. `LSAF_BENCH_PRESENT=1` measures the
 presenting path instead.
 
 ### Results
+
+The software columns were measured with the CPU framebuffer path before it was
+removed.
 
 Apple M2 with 8 GB, macOS 27.3, SDL 3.4.22, Metal, `-O2`, 200 frames per run.
 Milliseconds per completed frame as average / median / 95th percentile.

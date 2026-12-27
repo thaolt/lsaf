@@ -60,13 +60,10 @@ make -f Makefile.android -j8
 adb devices
 make -f Makefile.android -j8 run-login_sample
 make -f Makefile.android -j8 run-calculator_sample
-make -f Makefile.android -j8 RENDERER=sdl3 run-calculator_sample
 ```
 
-Each run target installs and opens one app. Software APKs go to `build/android/`
-and SDL3 APKs go to `build/android-sdl3/`. Both use `build/android/debug.keystore`
-so either build can update the same installed app. Android clean targets
-preserve the key and clean only the selected renderer.
+Each run target installs and opens one app. APKs go to `build/android/`.
+The build uses `build/android/debug.keystore`, which the clean targets preserve.
 
 ### macOS
 
@@ -378,29 +375,20 @@ silently. Invalid dates return false. An all-zero date clears the field.
 
 ## Rendering and text input
 
-By default LVGL draws into a CPU framebuffer. SDL3 uploads the pixels to a
-texture and chooses a presentation backend. The startup log identifies the
-renderer.
+LVGL draws through an SDL3 draw unit, which turns drawing into SDL_Renderer
+commands on textures. SDL chooses the backend at runtime: a GPU API when one
+works, and SDL's software renderer otherwise. Applications need no source
+changes, and the startup log identifies the renderer.
 
-An experimental draw unit instead turns LVGL drawing into SDL_Renderer
-commands on a texture, without a CPU framebuffer:
-
-```sh
-make -j8 RENDERER=sdl3 run-widget_sample
-make -f Makefile.macos -j8 RENDERER=sdl3 test-render
-```
-
-Applications need no source changes. `RENDERER=software` remains the default.
-The two keep separate build directories, so no objects are shared.
-See [SDL3 draw unit](docs/sdl3-renderer.md) for supported
-operations, limitations, verification status and benchmarks.
-
-To compare the default backend with software presentation on Linux, run:
+To force a backend, set `SDL_RENDER_DRIVER`, for example on Linux:
 
 ```sh
 ./build/widget_sample
 SDL_RENDER_DRIVER=software ./build/widget_sample
 ```
+
+See [SDL3 draw unit](docs/sdl3-renderer.md) for supported
+operations, limitations, verification status and benchmarks.
 
 Focused LVGL text areas receive committed UTF-8 text through SDL3. LSAF
 displays temporary composition text separately and reports the caret position

@@ -4,9 +4,9 @@ PKG_CONFIG := $(TARGET)-pkg-config
 SDL_LIBS := $(shell $(PKG_CONFIG) --libs-only-l sdl3)
 WINE ?= wine
 RUNNER := WINEDEBUG=-all $(WINE)
-BUILD := build/windows$(RENDERER_SUFFIX)
+BUILD := build/windows
 ifdef PROJECTS
-BUILD := build-win32$(RENDERER_SUFFIX)
+BUILD := build-win32
 endif
 EXE := .exe
 CFLAGS += -ffunction-sections -fdata-sections

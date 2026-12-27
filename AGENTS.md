@@ -25,7 +25,7 @@ into a CPU framebuffer. SDL3 presents it through a renderer that may use the GPU
 | `src/lsaf.c` | Initialization, SDL event dispatch, LVGL timers and shutdown |
 | `src/lsaf_window.c` | Window ownership, current context and deferred destruction |
 | `src/sdl_display.c` | Framebuffer, texture upload and presentation |
-| `src/draw_sdl3/` | Experimental SDL_Renderer draw unit (`RENDERER=sdl3`), independent of LSAF. See `docs/sdl3-renderer.md` |
+| `src/draw_sdl3/` | SDL_Renderer draw unit used for all drawing, independent of LSAF. See `docs/sdl3-renderer.md` |
 | `src/sdl_mouse.c`, `src/sdl_keyboard.c` | Pointer input, keyboard navigation and focus |
 | `src/sdl_clipboard.c` | SDL clipboard availability, copy and paste |
 | `src/textedit/textedit.h` | Private editor interfaces and shared selection types |
@@ -158,9 +158,9 @@ interactive session or a virtual display to verify input and window behavior.
 For IME changes, distinguish synthetic events from tests with a native input
 method. Report what ran and any platforms or behaviors left unverified.
 
-For drawing changes, run `make -j8 RENDERER=sdl3 test-render` (add
-`-f Makefile.macos` on macOS). It compares both renderers pixel by pixel.
-`bench-render` builds with either renderer. On macOS `test-textedit` and
+For drawing changes, run `make -j8 test-render` (add `-f Makefile.macos` on
+macOS). It checks draw statistics, caches and atlas reuse, but no pixels, because
+no CPU reference is kept. `bench-render` runs the same SDL3 path. On macOS `test-textedit` and
 `test-sidebar` cannot start, because SDL's offscreen driver needs OpenGL there.
 
 ## Linux sanitizers

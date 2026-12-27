@@ -11,22 +11,14 @@ void lsaf_image_invalidate(const lv_image_dsc_t *image)
 
 void lsaf_font_invalidate(const lv_font_t *font)
 {
-#ifdef LSAF_RENDERER_SDL3
     if (!font) return;
     for (lsaf_window_t *win = windows; win; win = win->next)
         lv_draw_sdl3_drop_font(win->draw_unit, font);
-#else
-    (void)font;
-#endif
 }
 
 void lsaf_renderer_clear_caches(lsaf_window_t *window)
 {
-#ifdef LSAF_RENDERER_SDL3
     if (window && !window->closing) lv_draw_sdl3_drop_caches(window->draw_unit);
-#else
-    (void)window;
-#endif
 }
 
 static void free_window(lsaf_window_t *win)
@@ -36,21 +28,15 @@ static void free_window(lsaf_window_t *win)
     lv_indev_delete(win->keyboard);
     lsaf_sdl_mouse_destroy(win);
     lv_group_delete(win->group);
-#ifdef LSAF_RENDERER_SDL3
     if (SDL_GetHintBoolean("LSAF_RENDER_STATS", false) && win->presented_frames) {
         SDL_Log("LSAF SDL3 window %u", (unsigned)win->id);
         lv_draw_sdl3_print_stats(win->display, win->presented_frames);
     }
-#endif
     lv_display_delete(win->display);
     if (win->draw_buffer) lv_draw_buf_destroy(win->draw_buffer);
-    SDL_DestroyTexture(win->texture);
-#ifdef LSAF_RENDERER_SDL3
     lv_draw_sdl3_destroy(win->draw_unit);
-#endif
     SDL_DestroyRenderer(win->renderer);
     SDL_DestroyWindow(win->window);
-    SDL_free(win->pixels);
     SDL_free(win);
 }
 

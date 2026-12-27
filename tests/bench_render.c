@@ -1,4 +1,4 @@
-/* Rendering benchmark shared by both backends:
+/* Rendering benchmark:
  *   bench-render SCENARIO [WIDTH HEIGHT [FRAMES]]
  * By default frames are composited but not presented, and each one waits for
  * the GPU, so the display refresh cannot cap the result. "submit" is CPU time
@@ -10,9 +10,6 @@
 #include <stdlib.h>
 #ifndef _WIN32
 #include <sys/resource.h>
-#endif
-#ifdef LSAF_RENDERER_SDL3
-#include "../src/draw_sdl3/draw_sdl3.h"
 #endif
 
 #define WARMUP 20
@@ -175,7 +172,6 @@ static void animate(const char *scenario, int frame)
 static lsaf_window_t *window;
 
 /* The application's flush without presentation. */
-#ifdef LSAF_RENDERER_SDL3
 static void composite(lv_display_t *display, const lv_area_t *area, lv_draw_buf_t *buffer)
 {
     (void)area;
@@ -185,15 +181,6 @@ static void composite(lv_display_t *display, const lv_area_t *area, lv_draw_buf_
     }
     lv_display_flush_ready(display);
 }
-#else
-static void composite(lv_display_t *display, const lv_area_t *area, uint8_t *data)
-{
-    (void)area;
-    SDL_UpdateTexture(window->texture, NULL, data, lv_display_get_horizontal_resolution(display) * 4);
-    SDL_RenderTexture(window->renderer, window->texture, NULL, NULL);
-    lv_display_flush_ready(display);
-}
-#endif
 
 static int compare(const void *a, const void *b)
 {
@@ -224,10 +211,8 @@ static void run(const char *scenario)
             submit_time = 0;
             cpu = cpu_seconds();
             wall = SDL_GetTicksNS();
-#ifdef LSAF_RENDERER_SDL3
             lv_draw_sdl3_reset_stats(lv_display_get_default());
             lv_draw_reset_counters();
-#endif
         }
         SDL_Event event;
         while (SDL_PollEvent(&event)) {}
@@ -282,19 +267,11 @@ int main(int argc, char **argv)
     lv_display_t *display = lv_display_get_default();
     window = lsaf_window_get_current();
     present = SDL_getenv("LSAF_BENCH_PRESENT") != NULL;
-    if (!present) {
-#ifdef LSAF_RENDERER_SDL3
-        lv_display_set_draw_buf_flush_cb(display, composite);
-#else
-        lv_display_set_flush_cb(display, composite);
-#endif
-    }
+    if (!present) lv_display_set_draw_buf_flush_cb(display, composite);
     scenarios[s].setup(lv_screen_active());
 
     run(scenario);
-#ifdef LSAF_RENDERER_SDL3
     lv_draw_sdl3_print_stats(display, frames);
-#endif
     lsaf_deinit();
     return 0;
 }

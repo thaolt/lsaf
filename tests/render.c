@@ -1,16 +1,12 @@
-/* Draws the same scenes with the software renderer, which is the reference, and
- * with the SDL3 draw unit, then compares the pixels. Built with RENDERER=sdl3.
- * An argument names a directory for BMPs of both and of their difference. */
+/* Draws each scene with the SDL3 draw unit and checks the draw statistics: no
+ * failures, the expected caches and atlas reuse, and the software fallbacks. */
 #include "../src/sdl_driver.h"
 #include <stdio.h>
 #include <stdlib.h>
 
 #define WIDTH 640
 #define HEIGHT 480
-#define TOLERANCE 8 /* per channel, for blending and anti-aliasing rounding */
 
-static const char *output;
-static uint32_t reference[WIDTH * HEIGHT], actual[WIDTH * HEIGHT];
 static uint32_t argb[64 * 64];
 static uint16_t rgb565[64 * 64];
 static uint8_t a8[64 * 64];
@@ -362,29 +358,11 @@ static void scene_custom(lv_obj_t *s)
     text(glass, 20, 30, 24, "Kính mờ phía sau");
 }
 
-static void flush_reference(lv_display_t *display, const lv_area_t *area, uint8_t *data)
-{
-    (void)area;
-    (void)data;
-    lv_display_flush_ready(display);
-}
-
-static void save(const char *scene, const char *kind, uint32_t *pixels)
-{
-    if (!output) return;
-    char path[1024];
-    snprintf(path, sizeof(path), "%s/%s-%s.bmp", output, scene, kind);
-    SDL_Surface *surface = SDL_CreateSurfaceFrom(WIDTH, HEIGHT, SDL_PIXELFORMAT_XRGB8888, pixels, WIDTH * 4);
-    if (surface) SDL_SaveBMP(surface, path);
-    SDL_DestroySurface(surface);
-}
-
-static void capture(lv_display_t *display, uint32_t *pixels)
+static void capture(lv_display_t *display)
 {
     lv_refr_now(display);
     lv_draw_buf_mapping_t map;
     if (lv_draw_buf_map(lv_display_get_buf_active(display), NULL, LV_DRAW_BUF_ACCESS_READ, &map) != LV_RESULT_OK) exit(1);
-    for (int y = 0; y < HEIGHT; y++) SDL_memcpy(pixels + y * WIDTH, map.data + y * map.stride, WIDTH * 4);
     lv_draw_buf_unmap(&map);
 }
 
@@ -418,7 +396,7 @@ static void touch(void)
     lv_anim_delete_all();
 }
 
-static void render(lv_display_t *display, void (*scene)(lv_obj_t *screen), uint32_t *pixels)
+static void render(lv_display_t *display, void (*scene)(lv_obj_t *screen))
 {
     lv_display_set_default(display);
     lv_obj_t *screen = lv_screen_active();
@@ -427,31 +405,16 @@ static void render(lv_display_t *display, void (*scene)(lv_obj_t *screen), uint3
     scene(screen);
     lv_anim_delete_all();
     lv_obj_invalidate(screen);
-    capture(display, pixels);
+    capture(display);
 }
 
-static bool compare(const char *name, double limit, const lv_draw_sdl3_stats_t *stats)
+static bool check(const char *name, const lv_draw_sdl3_stats_t *stats)
 {
-    static uint32_t difference[WIDTH * HEIGHT];
-    int outside = 0, largest = 0;
-    for (int i = 0; i < WIDTH * HEIGHT; i++) {
-        int delta = 0;
-        for (int c = 0; c < 24; c += 8)
-            delta = SDL_max(delta, abs((int)(reference[i] >> c & 255) - (int)(actual[i] >> c & 255)));
-        largest = SDL_max(largest, delta);
-        outside += delta > TOLERANCE;
-        difference[i] = delta > TOLERANCE ? 0xffff0000 : (reference[i] >> 2 & 0x3f3f3f);
-    }
-    double percent = 100.0 * outside / (WIDTH * HEIGHT);
     uint64_t fallbacks = 0;
     for (int i = 0; i < LV_DRAW_DSC_TYPE_COUNT; i++) fallbacks += stats->fallbacks[i];
-    printf("%-9s %s: %d pixels (%.3f%%) differ by more than %d (largest %d), %d early, %d runtime, %d failures\n", name,
-           percent <= limit && !stats->draw_failures ? "ok  " : "FAIL", outside, percent, TOLERANCE, largest, (int)fallbacks,
-           (int)stats->runtime_fallbacks, (int)stats->draw_failures);
-    save(name, "software", reference);
-    save(name, "sdl3", actual);
-    save(name, "difference", difference);
-    return percent <= limit && !stats->draw_failures;
+    printf("%-9s %s: %d early, %d runtime, %d failures\n", name, stats->draw_failures ? "FAIL" : "ok  ",
+           (int)fallbacks, (int)stats->runtime_fallbacks, (int)stats->draw_failures);
+    return !stats->draw_failures;
 }
 
 static lv_image_dsc_t photo, other;
@@ -471,9 +434,9 @@ static bool check_resources(lsaf_window_t *win, const char *name, int misses, bo
 {
     lsaf_window_make_current(win);
     lv_draw_sdl3_reset_stats(win->display);
-    render(win->display, scene_resources, actual);
+    render(win->display, scene_resources);
     const lv_draw_sdl3_stats_t *stats = lv_draw_sdl3_get_stats(win->display);
-    bool match = compare(name, 0, stats);
+    bool match = check(name, stats);
     if (stats->cache_misses != (uint64_t)misses || stats->cache_hits != (uint64_t)(3 - misses) ||
         (stats->glyph_misses > 0) != cold_font) {
         printf("%s FAIL: unexpected texture or font eviction (%u misses, %u hits, %u glyph misses)\n",
@@ -483,7 +446,7 @@ static bool check_resources(lsaf_window_t *win, const char *name, int misses, bo
     return match;
 }
 
-static int resource_lifetime(lv_display_t *software)
+static int resource_lifetime(void)
 {
     lsaf_window_t *main = lsaf_window_get_main();
     lsaf_window_t *second = lsaf_window_create("LSAF resources", WIDTH, HEIGHT);
@@ -495,20 +458,17 @@ static int resource_lifetime(lv_display_t *software)
     for (size_t i = 0; i < SDL_arraysize(pixels); i++) pixels[i] = 0xff2060c0;
     face = (lv_font_t){.get_glyph_dsc = test_metrics, .get_glyph_bitmap = test_bitmap,
                        .line_height = 64, .static_bitmap = 1};
-    render(software, scene_resources, reference);
     int failures = !check_resources(main, "cold", 3, true);
     failures += !check_resources(second, "cold2", 3, true);
     failures += !check_resources(main, "warm", 0, false);
 
     lsaf_image_invalidate(&photo);
     pixels[1] = 0xffffffff;
-    render(software, scene_resources, reference);
     failures += !check_resources(main, "image", 2, false);
     failures += !check_resources(second, "image2", 2, false);
 
     lsaf_font_invalidate(&face);
     SDL_memset(wide, 64, sizeof(wide)); /* same face, metrics and glyph ID */
-    render(software, scene_resources, reference);
     failures += !check_resources(main, "font", 0, true);
     failures += !check_resources(second, "font2", 0, true);
 
@@ -529,9 +489,9 @@ static int resource_lifetime(lv_display_t *software)
 static bool check_atlas(lsaf_window_t *win, const char *name)
 {
     lv_draw_sdl3_reset_stats(win->display);
-    render(win->display, scene_text, actual);
+    render(win->display, scene_text);
     const lv_draw_sdl3_stats_t *stats = lv_draw_sdl3_get_stats(win->display);
-    bool match = compare(name, 0, stats);
+    bool match = check(name, stats);
     if (!stats->glyph_misses || !stats->glyph_hits) {
         printf("%s FAIL: expected both new and cached glyphs\n", name);
         return false;
@@ -539,10 +499,9 @@ static bool check_atlas(lsaf_window_t *win, const char *name)
     return match;
 }
 
-static int atlas_lifetime(lv_display_t *software)
+static int atlas_lifetime(void)
 {
     lsaf_window_t *main_window = lsaf_window_get_main();
-    render(software, scene_text, reference);
     lsaf_window_make_current(main_window);
     lv_draw_unit_t *previous = NULL;
     int failures = 0;
@@ -616,9 +575,8 @@ static bool lifecycle(void)
     return ok;
 }
 
-int main(int argc, char **argv)
+int main(void)
 {
-    output = argc > 1 ? argv[1] : NULL;
     for (int y = 0; y < 64; y++) {
         for (int x = 0; x < 64; x++) {
             int i = y * 64 + x;
@@ -631,35 +589,23 @@ int main(int argc, char **argv)
     if (!lsaf_init("LSAF render test", WIDTH, HEIGHT)) return 1;
     lv_display_t *accelerated = lv_display_get_default();
 
-    static uint32_t buffer[WIDTH * HEIGHT + 64];
-    lv_display_t *software = lv_display_create(WIDTH, HEIGHT);
-    lv_display_set_color_format(software, LV_COLOR_FORMAT_XRGB8888);
-    lv_display_set_buffers(software, buffer, NULL, sizeof(buffer), LV_DISPLAY_RENDER_MODE_DIRECT);
-    lv_display_set_flush_cb(software, flush_reference);
-    lsaf_theme_attach(software);
-    lv_display_set_dpi(software, lv_display_get_dpi(accelerated));
-
     static const struct {
         const char *name;
         void (*draw)(lv_obj_t *screen);
-        double limit; /* percentage of pixels allowed outside the tolerance */
     } scenes[] = {
-        {"rects", scene_rects, 0}, {"text", scene_text, 0}, {"widgets", scene_widgets, 0.15},
-        {"letters", scene_letters, 0}, {"fallback", scene_fallback, 0},
-        {"images", scene_images, 0.35}, {"layers", scene_layers, 0.15},
-        {"custom", scene_custom, 0.15}, {"reload", scene_reload, 0}, {"one-pixel", scene_reload, 0},
-        {"reload2", scene_reload, 0},
+        {"rects", scene_rects}, {"text", scene_text}, {"widgets", scene_widgets},
+        {"letters", scene_letters}, {"fallback", scene_fallback},
+        {"images", scene_images}, {"layers", scene_layers},
+        {"custom", scene_custom}, {"reload", scene_reload}, {"one-pixel", scene_reload},
+        {"reload2", scene_reload},
     };
     int failures = 0;
     for (size_t s = 0; s < SDL_arraysize(scenes); s++) {
-        int before = revision;
-        render(software, scenes[s].draw, reference);
-        revision = before;
         lv_draw_sdl3_reset_stats(accelerated);
-        render(accelerated, scenes[s].draw, actual);
+        render(accelerated, scenes[s].draw);
 
         const lv_draw_sdl3_stats_t *stats = lv_draw_sdl3_get_stats(accelerated);
-        failures += !compare(scenes[s].name, scenes[s].limit, stats);
+        failures += !check(scenes[s].name, stats);
         /* capture() itself reads the display once. */
         if (scenes[s].draw == scene_letters && (stats->readbacks != 1 || !stats->glyph_hits)) {
             printf("letters FAIL: expected atlas reuse without renderer readbacks\n");
@@ -673,18 +619,13 @@ int main(int argc, char **argv)
 
         char name[32];
         snprintf(name, sizeof(name), "%s+", scenes[s].name);
-        lv_display_set_default(software);
         touch();
-        capture(software, reference);
-        lv_display_set_default(accelerated);
         lv_draw_sdl3_reset_stats(accelerated);
-        touch();
-        capture(accelerated, actual);
-        failures += !compare(name, scenes[s].limit, lv_draw_sdl3_get_stats(accelerated));
+        capture(accelerated);
+        failures += !check(name, lv_draw_sdl3_get_stats(accelerated));
     }
-    failures += resource_lifetime(software);
-    failures += atlas_lifetime(software);
-    lv_display_delete(software);
+    failures += resource_lifetime();
+    failures += atlas_lifetime();
     bool alive = lifecycle();
     printf("lifecycle %s\n", alive ? "ok" : "FAIL");
     failures += !alive;

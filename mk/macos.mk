@@ -1,3 +1,3 @@
 CC := clang
-BUILD := build/macos$(RENDERER_SUFFIX)
+BUILD := build/macos
 LDFLAGS += -Wl,-dead_strip

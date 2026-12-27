@@ -29,10 +29,8 @@ static SDL_WindowID event_window_id(const SDL_Event *event)
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
         case SDL_EVENT_WINDOW_MOUSE_LEAVE:
         case SDL_EVENT_WINDOW_FOCUS_LOST: return event->window.windowID;
-#ifdef LSAF_RENDERER_SDL3
         case SDL_EVENT_RENDER_TARGETS_RESET:
         case SDL_EVENT_RENDER_DEVICE_RESET: return event->render.windowID;
-#endif
         default:                          return 0;
     }
 }
@@ -51,13 +49,11 @@ static void dispatch(SDL_Event *event)
         lsaf_window_destroy(win);
         return;
     }
-#ifdef LSAF_RENDERER_SDL3
     if (event->type == SDL_EVENT_RENDER_TARGETS_RESET || event->type == SDL_EVENT_RENDER_DEVICE_RESET) {
         if (event->type == SDL_EVENT_RENDER_DEVICE_RESET) lsaf_sdl_display_reset(win);
         lv_obj_invalidate(lv_display_get_screen_active(win->display));
         return;
     }
-#endif
 #ifdef SDL_PLATFORM_IOS
     /* Fixed layouts also move with the safe area. */
     bool follows_output = true;
