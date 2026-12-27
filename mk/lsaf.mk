@@ -37,9 +37,6 @@ ifeq ($(filter software sdl3,$(RENDERER)),)
 $(error Unsupported RENDERER=$(RENDERER))
 endif
 ifeq ($(RENDERER),sdl3)
-ifeq ($(PLATFORM),android)
-$(error RENDERER=sdl3 is not supported on Android yet)
-endif
 RENDERER_SUFFIX := -sdl3
 endif
 ifeq ($(PLATFORM),android)

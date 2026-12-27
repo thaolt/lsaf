@@ -8,6 +8,7 @@ reference.
 ```sh
 make -j8 RENDERER=sdl3 sample                  # Linux
 make -f Makefile.macos -j8 RENDERER=sdl3       # macOS
+make -f Makefile.android -j8 RENDERER=sdl3 run-calculator_sample
 make -C path/to/myapp -j8 RENDERER=sdl3 run    # generated projects
 ```
 
@@ -101,7 +102,7 @@ readback.
 | iOS 26.5 simulator | `font_sample` and `textedit_sample` started and displayed. No input testing |
 | iOS device | Not tested |
 | Linux, Windows, Web | Not built |
-| Android | Not supported: the build stops with an error |
+| Android | Built all four samples for arm64-v8a and x86_64. Verified calculator rendering and touch input on a Samsung SM-M156B using OpenGL ES. |
 
 Not yet exercised anywhere: a real renderer device reset, backgrounding on
 mobile, orientation and DPI changes, very large textures and native IME or

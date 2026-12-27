@@ -59,11 +59,13 @@ make -f Makefile.android -j8
 adb devices
 make -f Makefile.android -j8 run-login_sample
 make -f Makefile.android -j8 run-calculator_sample
+make -f Makefile.android -j8 RENDERER=sdl3 run-calculator_sample
 ```
 
-Each run target installs and opens one app. APKs and the local debug
-signing key live in `build/android/`. Use `make -f Makefile.android clean`
-to retain the key. Desktop clean targets also leave Android builds alone.
+Each run target installs and opens one app. Software APKs go to `build/android/`
+and SDL3 APKs go to `build/android-sdl3/`. Both use `build/android/debug.keystore`
+so either build can update the same installed app. Android clean targets
+preserve the key and clean only the selected renderer.
 
 ### macOS
 
@@ -364,8 +366,8 @@ make -f Makefile.macos -j8 RENDERER=sdl3 test-render
 ```
 
 Applications need no source changes. `RENDERER=software` remains the default.
-The two keep separate build directories, so no objects are shared. Android is
-not supported yet. See [SDL3 draw unit](docs/sdl3-renderer.md) for supported
+The two keep separate build directories, so no objects are shared.
+See [SDL3 draw unit](docs/sdl3-renderer.md) for supported
 operations, limitations, verification status and benchmarks.
 
 To compare the default backend with software presentation on Linux, run:
