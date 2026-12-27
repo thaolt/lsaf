@@ -36,6 +36,12 @@ static void free_window(lsaf_window_t *win)
     lv_indev_delete(win->keyboard);
     lsaf_sdl_mouse_destroy(win);
     lv_group_delete(win->group);
+#ifdef LSAF_RENDERER_SDL3
+    if (SDL_GetHintBoolean("LSAF_RENDER_STATS", false) && win->presented_frames) {
+        SDL_Log("LSAF SDL3 window %u", (unsigned)win->id);
+        lv_draw_sdl3_print_stats(win->display, win->presented_frames);
+    }
+#endif
     lv_display_delete(win->display);
     if (win->draw_buffer) lv_draw_buf_destroy(win->draw_buffer);
     SDL_DestroyTexture(win->texture);

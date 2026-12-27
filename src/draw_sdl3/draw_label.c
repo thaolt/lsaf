@@ -227,6 +227,22 @@ static void glyph_cb(lv_layer_t *layer, const lv_area_t *clip, lv_draw_glyph_dsc
     if (fill && fill_area) sdl3_draw_fill(&u->base, layer, clip, fill, fill_area);
 }
 
+void sdl3_draw_letter(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_area_t *clip,
+                     const lv_draw_letter_dsc_t *dsc, const lv_area_t *coords)
+{
+    sdl_unit_t *u = (sdl_unit_t *)unit;
+    if (dsc->opa <= LV_OPA_MIN || !sdl3_begin(u, layer, clip)) return;
+
+    lv_draw_glyph_dsc_t glyph;
+    lv_draw_glyph_dsc_init(&glyph);
+    glyph.opa = dsc->opa;
+    glyph.color = dsc->color;
+    glyph.pivot = dsc->pivot;
+    lv_point_t pos = {coords->x1, coords->y1};
+    lv_draw_unit_draw_letter_internal(layer, clip, &glyph, &pos, dsc->font, dsc->unicode, glyph_cb, u);
+    if (glyph._draw_buf) lv_draw_buf_destroy(glyph._draw_buf);
+}
+
 void sdl3_draw_label(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_area_t *clip,
                      const lv_draw_label_dsc_t *dsc, const lv_area_t *coords)
 {

@@ -76,6 +76,25 @@ static void setup_list(lv_obj_t *screen)
     }
 }
 
+/* Custom widgets may position individual glyphs instead of using labels. */
+static void draw_letters(lv_event_t *event)
+{
+    lv_draw_letter_dsc_t letter;
+    lv_draw_letter_dsc_init(&letter);
+    letter.font = lsaf_font(LSAF_FONT_SANS, 24);
+    letter.color = lv_color_black();
+    for (int i = 0; i < 24; i++) {
+        lv_point_t at = {12 + (i % 8) * 36, 32 + (i / 8) * 40};
+        letter.unicode = 'A' + i;
+        lv_draw_letter(lv_event_get_layer(event), &letter, &at);
+    }
+}
+
+static void setup_letters(lv_obj_t *screen)
+{
+    lv_obj_add_event_cb(screen, draw_letters, LV_EVENT_DRAW_MAIN_END, NULL);
+}
+
 static void setup_chart(lv_obj_t *screen)
 {
     chart = lv_chart_create(screen);
@@ -254,7 +273,7 @@ int main(int argc, char **argv)
         void (*setup)(lv_obj_t *screen);
     } scenarios[] = {
         {"form", setup_form}, {"partial", setup_form}, {"scroll", setup_list},
-        {"chart", setup_chart}, {"cards", setup_cards}, {"images", setup_images},
+        {"letters", setup_letters}, {"chart", setup_chart}, {"cards", setup_cards}, {"images", setup_images},
     };
     size_t s = 0;
     while (s < SDL_arraysize(scenarios) && SDL_strcmp(scenario, scenarios[s].name)) s++;

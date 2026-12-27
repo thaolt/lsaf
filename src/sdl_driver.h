@@ -15,6 +15,7 @@ struct lsaf_window {
     lv_draw_buf_t *draw_buffer;
 #ifdef LSAF_RENDERER_SDL3
     lv_draw_unit_t *draw_unit;
+    uint64_t presented_frames;
 #endif
     lv_display_t *display;
     lv_group_t *group;

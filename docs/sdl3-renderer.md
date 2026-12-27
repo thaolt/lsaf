@@ -46,7 +46,7 @@ width. The pinned LVGL's software blending steps rows by the former.
 | Gradient fill | Horizontal and vertical only, cached strip texture |
 | Border, outline | Rectangles and cached corners; partial rounded sides cached whole |
 | Box shadow | Cached texture, 9-slice when the size allows |
-| Label | Glyph atlas, 1024x1024 per window, cleared when full |
+| Unrotated labels and standalone letters | Glyph atlas, 1024x1024 per window, cleared when full |
 | Line | Rectangles when straight, geometry with an anti-aliased edge otherwise |
 | Arc, triangle | Rasterized by LVGL, cached as textures |
 | Image | Texture; scale, rotation, tiling, opacity and recolor |
@@ -57,10 +57,23 @@ width. The pinned LVGL's software blending steps rows by the former.
 The cache holds at most 512 textures and 64 MiB per window. Released layer
 targets are pooled, up to 16 textures and 64 MiB.
 
+## Profiling a running app
+
+Set `LSAF_RENDER_STATS=1` for an SDL3 draw build and close the window normally.
+Each window logs frame and readback totals, average upload and readback bytes
+per frame, fallback counts, cache activity and draw failures. For example:
+
+```sh
+LSAF_RENDER_STATS=1 ./build/linux-sdl3/bin/widget_sample
+```
+
+The readback count covers draw buffer mappings. It excludes the benchmark's
+separate one-pixel synchronization read. A low readback count can still
+coincide with repeated uploads of uncached images.
+
 ## Software fallback
 
-These go to LVGL's software unit: letters drawn with `lv_draw_letter`, rotated
-labels, blur, radial, conical and linear gradients, skew, non-normal blend
+LVGL's software unit handles rotated letters and labels, blur, radial, conical and linear gradients, skew, non-normal blend
 modes, bitmap masks, rounded image clipping, color keys, recolored layers,
 arcs with an image and indexed or other unlisted image formats.
 
@@ -182,7 +195,12 @@ make -f Makefile.macos -j8 RENDERER=sdl3 bench-render
 ./build/macos-sdl3/bench-render chart 3840 2160 200
 ```
 
-Scenarios are `form`, `partial`, `scroll`, `chart`, `cards` and `images`. All
+The `letters` scenario draws 24 individually positioned glyphs with
+`lv_draw_letter`. With the default bitmap rendering path, warmed frames should
+report atlas hits and zero renderer readbacks. Rotated letters still require
+software blending.
+
+Other scenarios are `form`, `partial`, `scroll`, `chart`, `cards` and `images`. All
 but `partial` invalidate the whole screen each frame. The output columns are
 scenario, size, mode, frames per second, average, median and 95th percentile
 milliseconds, CPU submission milliseconds, CPU percentage and peak resident

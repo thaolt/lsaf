@@ -326,6 +326,28 @@ static void draw_custom(lv_event_t *event)
     lv_draw_letter(layer, &letter, &at);
 }
 
+static void draw_letters(lv_event_t *event)
+{
+    lv_area_t area;
+    lv_obj_get_coords(lv_event_get_target_obj(event), &area);
+    lv_draw_letter_dsc_t letter;
+    lv_draw_letter_dsc_init(&letter);
+    letter.font = lsaf_font(LSAF_FONT_SANS, 40);
+    letter.unicode = 0x1EC6;
+    letter.color = lv_color_hex(0x153860);
+    for (int i = 0; i < 3; i++) {
+        lv_point_t pos = {area.x1 + 16 + 36 * i, area.y1 + 45};
+        letter.opa = LV_OPA_COVER - i * 60;
+        lv_draw_letter(lv_event_get_layer(event), &letter, &pos);
+    }
+}
+
+static void scene_letters(lv_obj_t *s)
+{
+    lv_obj_t *canvas = box(s, 12, 16, 110, 62, lv_color_white());
+    lv_obj_add_event_cb(canvas, draw_letters, LV_EVENT_DRAW_MAIN_END, NULL);
+}
+
 static void scene_custom(lv_obj_t *s)
 {
     lv_obj_t *canvas = box(s, 0, 0, WIDTH, 170, lv_color_white());
@@ -623,7 +645,7 @@ int main(int argc, char **argv)
         double limit; /* percentage of pixels allowed outside the tolerance */
     } scenes[] = {
         {"rects", scene_rects, 0}, {"text", scene_text, 0}, {"widgets", scene_widgets, 0.15},
-        {"fallback", scene_fallback, 0},
+        {"letters", scene_letters, 0}, {"fallback", scene_fallback, 0},
         {"images", scene_images, 0.35}, {"layers", scene_layers, 0.15},
         {"custom", scene_custom, 0.15}, {"reload", scene_reload, 0}, {"one-pixel", scene_reload, 0},
         {"reload2", scene_reload, 0},
@@ -638,6 +660,11 @@ int main(int argc, char **argv)
 
         const lv_draw_sdl3_stats_t *stats = lv_draw_sdl3_get_stats(accelerated);
         failures += !compare(scenes[s].name, scenes[s].limit, stats);
+        /* capture() itself reads the display once. */
+        if (scenes[s].draw == scene_letters && (stats->readbacks != 1 || !stats->glyph_hits)) {
+            printf("letters FAIL: expected atlas reuse without renderer readbacks\n");
+            failures++;
+        }
         if (scenes[s].draw == scene_fallback &&
             (!stats->fallbacks[LV_DRAW_DSC_TYPE_IMAGE] || stats->runtime_fallbacks < 2 || !stats->glyph_misses)) {
             printf("fallback FAIL: expected early rejection, both runtime paths and native glyph drawing\n");

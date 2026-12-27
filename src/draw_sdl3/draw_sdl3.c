@@ -43,21 +43,25 @@ static bool can_box_shadow(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_dra
     return accept(unit, layer, LV_DRAW_DSC_TYPE_BOX_SHADOW, true);
 }
 
+static bool text_supported(int32_t rotation)
+{
+#if LV_USE_FREETYPE && LV_USE_VECTOR_GRAPHIC && LV_USE_THORVG
+    /* A bitmap font can resolve through a vector fallback. */
+    (void)rotation;
+    return false;
+#else
+    return rotation % 3600 == 0;
+#endif
+}
+
 static bool can_letter(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_draw_letter_dsc_t *dsc)
 {
-    (void)dsc;
-    return accept(unit, layer, LV_DRAW_DSC_TYPE_LETTER, false);
+    return accept(unit, layer, LV_DRAW_DSC_TYPE_LETTER, text_supported(dsc->rotation));
 }
 
 static bool can_label(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_draw_label_dsc_t *dsc)
 {
-    bool supported = dsc->rotation % 3600 == 0;
-#if LV_USE_FREETYPE && LV_USE_VECTOR_GRAPHIC && LV_USE_THORVG
-    /* Outline glyphs require the software label renderer's vector setup.
-     * Even a bitmap font can resolve a character through a vector fallback. */
-    supported = false;
-#endif
-    return accept(unit, layer, LV_DRAW_DSC_TYPE_LABEL, supported);
+    return accept(unit, layer, LV_DRAW_DSC_TYPE_LABEL, text_supported(dsc->rotation));
 }
 
 static bool image_supported(const lv_draw_image_dsc_t *dsc)
@@ -118,7 +122,7 @@ static const lv_draw_unit_draw_cbs_t callbacks = {
     .draw_fill_cb = sdl3_draw_fill, .can_draw_fill_cb = can_fill,
     .draw_border_cb = sdl3_draw_border, .can_draw_border_cb = can_border,
     .draw_box_shadow_cb = sdl3_draw_box_shadow, .can_draw_box_shadow_cb = can_box_shadow,
-    .can_draw_letter_cb = can_letter,
+    .draw_letter_cb = sdl3_draw_letter, .can_draw_letter_cb = can_letter,
     .draw_label_cb = sdl3_draw_label, .can_draw_label_cb = can_label,
     .draw_image_cb = sdl3_draw_image, .can_draw_image_cb = can_image,
     .draw_layer_cb = sdl3_draw_layer, .can_draw_layer_cb = can_layer,
@@ -538,13 +542,15 @@ void lv_draw_sdl3_reset_stats(lv_display_t *display)
     if (u) SDL_zero(u->stats);
 }
 
-void lv_draw_sdl3_print_stats(lv_display_t *display, int frames)
+void lv_draw_sdl3_print_stats(lv_display_t *display, uint64_t frames)
 {
     sdl_unit_t *u = display_unit(display);
     if (!u || frames < 1) return;
     const lv_draw_sdl3_stats_t *s = &u->stats;
     uint64_t fallbacks = 0;
     for (int i = 0; i < LV_DRAW_DSC_TYPE_COUNT; i++) fallbacks += s->fallbacks[i];
+    SDL_Log("%" SDL_PRIu64 " frames, %" SDL_PRIu64 " readbacks (%" SDL_PRIu64 " B)",
+            frames, s->readbacks, s->readback_bytes);
     SDL_Log("per frame: draws %.1f, uploads %.0f B, readbacks %.2f (%.0f B), fallbacks %.2f",
             (double)s->draws / frames, (double)s->upload_bytes / frames, (double)s->readbacks / frames,
             (double)s->readback_bytes / frames, (double)fallbacks / frames);

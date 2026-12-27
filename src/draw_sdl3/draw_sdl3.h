@@ -34,6 +34,6 @@ SDL_Texture *lv_draw_sdl3_get_texture(const lv_draw_buf_t *buffer);
 /* Counters for the unit of an SDL3 display. */
 const lv_draw_sdl3_stats_t *lv_draw_sdl3_get_stats(lv_display_t *display);
 void lv_draw_sdl3_reset_stats(lv_display_t *display);
-void lv_draw_sdl3_print_stats(lv_display_t *display, int frames);
+void lv_draw_sdl3_print_stats(lv_display_t *display, uint64_t frames);
 
 #endif

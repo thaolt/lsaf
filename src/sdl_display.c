@@ -71,6 +71,7 @@ static void flush(lv_display_t *display, const lv_area_t *area, lv_draw_buf_t *b
         lsaf_window_t *win = lv_display_get_driver_data(display);
         SDL_SetRenderTarget(win->renderer, NULL);
         present(win, lv_draw_sdl3_get_texture(buffer));
+        win->presented_frames++;
     }
     lv_display_flush_ready(display);
 }
