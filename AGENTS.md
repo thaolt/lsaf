@@ -90,7 +90,7 @@ make -f Makefile.win32 -j8 run-calculator_sample
 ```
 
 The MinGW-w64 build places the executables and SDL3.dll together in
-`build-win32/`. The run target uses Wine. Report native Windows testing separately.
+`build/win32/`. The run target uses Wine. Report native Windows testing separately.
 
 ### Web
 

@@ -6,7 +6,7 @@ WINE ?= wine
 RUNNER := WINEDEBUG=-all $(WINE)
 BUILD := build/windows
 ifdef PROJECTS
-BUILD := build-win32
+BUILD := build/win32
 endif
 EXE := .exe
 CFLAGS += -ffunction-sections -fdata-sections
