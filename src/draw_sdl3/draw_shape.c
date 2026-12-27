@@ -55,36 +55,38 @@ static void raster_fill(lv_layer_t *layer, const void *dsc, const lv_area_t *are
 }
 
 /* A circle of radius r: its quadrants are the corners of any rounded rectangle. */
-static SDL_Texture *corner_texture(sdl_unit_t *u, lv_display_t *display, int32_t r)
+static SDL_Texture *corner_texture(sdl_unit_t *u, lv_display_t *display, int32_t r, bool *keep)
 {
     cache_key_t key;
     SDL_zero(key);
     key.kind = KEY_CORNER;
     key.v[0] = r;
     SDL_Texture *texture = sdl3_cache_get(u, &key);
-    if (texture) return texture;
+    if (texture) {
+        *keep = true;
+        return texture;
+    }
 
     lv_draw_fill_dsc_t fill;
     lv_draw_fill_dsc_init(&fill);
     fill.color = white;
     fill.radius = r;
     texture = sdl3_raster(u, display, 2 * r, 2 * r, raster_fill, &fill);
-    if (texture && !sdl3_cache_put(u, &key, texture)) {
-        SDL_DestroyTexture(texture);
-        return NULL;
-    }
+    *keep = texture && sdl3_cache_put(u, &key, texture);
     return texture;
 }
 
 static void draw_rounded(sdl_unit_t *u, const lv_layer_t *layer, const lv_area_t *area, int32_t r,
                          lv_color_t color, lv_opa_t opa)
 {
-    SDL_Texture *corner = r > 0 ? corner_texture(u, layer->display, r) : NULL;
+    bool keep = false;
+    SDL_Texture *corner = r > 0 ? corner_texture(u, layer->display, r, &keep) : NULL;
     if (!corner) {
         sdl3_fill_rect(u, layer, area, color, opa);
         return;
     }
     draw_nine(u, layer, corner, area, r, false, color, opa);
+    if (!keep) SDL_DestroyTexture(corner);
     lv_area_t top = {area->x1 + r, area->y1, area->x2 - r, area->y1 + r - 1};
     lv_area_t middle = {area->x1, area->y1 + r, area->x2, area->y2 - r};
     lv_area_t bottom = {area->x1 + r, area->y2 - r + 1, area->x2 - r, area->y2};
@@ -206,16 +208,15 @@ void sdl3_draw_border(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_area_t *
         key.v[0] = r;
         key.v[1] = width;
         SDL_Texture *texture = sdl3_cache_get(u, &key);
+        bool keep = texture != NULL;
         if (!texture) {
             texture = sdl3_raster(u, layer->display, 2 * c + 1, 2 * c + 1, raster_border, &mask);
             if (!texture) return;
-            if (!sdl3_cache_put(u, &key, texture)) {
-                SDL_DestroyTexture(texture);
-                return;
-            }
+            keep = sdl3_cache_put(u, &key, texture);
         }
         /* The corners hold the curves. The edges are straight strips of the border width. */
         draw_nine(u, layer, texture, coords, c, false, dsc->color, dsc->opa);
+        if (!keep) SDL_DestroyTexture(texture);
         lv_area_t strips[] = {
             {coords->x1 + c, coords->y1, coords->x2 - c, coords->y1 + width - 1},
             {coords->x1 + c, coords->y2 - width + 1, coords->x2 - c, coords->y2},
@@ -519,9 +520,11 @@ void sdl3_draw_mask_rect(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_area_
     }
 
     int32_t r = clamp_radius(dsc->radius, &dsc->area);
-    SDL_Texture *corner = r > 0 ? corner_texture(u, layer->display, r) : NULL;
+    bool keep = false;
+    SDL_Texture *corner = r > 0 ? corner_texture(u, layer->display, r, &keep) : NULL;
     if (!corner) return;
     SDL_SetTextureBlendMode(corner, mask_blend());
     draw_nine(u, layer, corner, &dsc->area, r, false, white, LV_OPA_COVER);
-    SDL_SetTextureBlendMode(corner, SDL_BLENDMODE_BLEND);
+    if (keep) SDL_SetTextureBlendMode(corner, SDL_BLENDMODE_BLEND);
+    else SDL_DestroyTexture(corner);
 }

@@ -2,6 +2,7 @@
  * once. Files and draw buffers, such as a canvas, can change at any time and
  * are uploaded each time they are drawn. */
 #include "draw_sdl3_private.h"
+#include "src/draw/sw/lv_draw_sw_private.h"
 
 static const lv_color_t white = {0xff, 0xff, 0xff};
 
@@ -116,7 +117,8 @@ static void composite(sdl_unit_t *u, const lv_layer_t *layer, SDL_Texture *textu
     if (blend == SDL_BLENDMODE_BLEND_PREMULTIPLIED) color = (lv_color_t){opa, opa, opa};
     SDL_SetTextureColorMod(texture, color.red, color.green, color.blue);
     SDL_SetTextureAlphaMod(texture, opa);
-    SDL_RenderTextureRotated(u->renderer, texture, NULL, &dst, dsc->rotation / 10.0, &center, SDL_FLIP_NONE);
+    if (!SDL_RenderTextureRotated(u->renderer, texture, NULL, &dst, dsc->rotation / 10.0, &center, SDL_FLIP_NONE))
+        sdl3_failure(u, SDL_GetError());
 }
 
 /* Applications may reuse the memory of an image for another one without
@@ -169,19 +171,19 @@ static bool draw_hit(sdl_unit_t *u, const lv_layer_t *layer, const lv_draw_image
 static void image_cb(lv_layer_t *layer, const lv_draw_image_dsc_t *dsc, const lv_image_decoder_dsc_t *decoder,
                      lv_draw_image_sup_t *sup, const lv_area_t *area, const lv_area_t *clip, void *data)
 {
-    (void)sup;
     sdl_unit_t *u = data;
     lv_draw_buf_t *decoded = (lv_draw_buf_t *)decoder->decoded;
-    if (!decoded || !sdl3_begin(u, layer, clip)) return;
+    if (!decoded) {
+        sdl3_failure(u, "decoder returned no pixels");
+        return;
+    }
+    if (!sdl3_begin(u, layer, clip)) return;
     SDL_Texture *texture = lv_draw_sdl3_get_texture(decoded);
     if (texture && decoded->ifc == &u->ifc && dsc->recolor_opa <= LV_OPA_MIN) {
         composite(u, layer, texture, dsc, area, decoded->header.cf);
         return;
     }
-    if (!sdl3_image_format_supported(decoded->header.cf)) {
-        sdl3_unsupported(u, layer, LV_DRAW_DSC_TYPE_IMAGE);
-        return;
-    }
+    if (!sdl3_image_format_supported(decoded->header.cf)) goto software;
 
     bool whole = decoded->header.w == (uint32_t)lv_area_get_width(area) &&
                  decoded->header.h == (uint32_t)lv_area_get_height(area) &&
@@ -192,11 +194,20 @@ static void image_cb(lv_layer_t *layer, const lv_draw_image_dsc_t *dsc, const lv
     bool keep = texture != NULL;
     if (!texture) {
         texture = convert(u, decoded, dsc);
-        if (!texture) return;
+        if (!texture) goto software;
         keep = cacheable && sdl3_cache_put(u, &key, texture);
     }
     composite(u, layer, texture, dsc, area, decoded->header.cf);
     if (!keep) SDL_DestroyTexture(texture);
+    return;
+
+software:
+    /* The decoder may have produced a different format from its header.
+     * Reuse its current tile, including the original transform and clipping. */
+    if (sdl3_map_fallback(u, layer, clip)) {
+        lv_draw_sw_image_core(layer, dsc, decoder, sup, area, clip, NULL);
+        lv_draw_buf_unmap(&layer->draw_buf_mapping);
+    }
 }
 
 void sdl3_draw_image(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_area_t *clip,
@@ -231,5 +242,9 @@ void sdl3_draw_layer(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_area_t *c
     }
     texture = convert(u, source, dsc);
     if (texture) composite(u, layer, texture, dsc, coords, source->header.cf);
+    else if (sdl3_map_fallback(u, layer, clip)) {
+        lv_draw_sw_layer(layer, clip, dsc, coords);
+        lv_draw_buf_unmap(&layer->draw_buf_mapping);
+    }
     SDL_DestroyTexture(texture);
 }

@@ -93,7 +93,8 @@ SDL_Texture *sdl3_cache_get(sdl_unit_t *u, const cache_key_t *key);
 /* Takes ownership. False if too large to keep: destroy it after drawing. */
 bool sdl3_cache_put(sdl_unit_t *u, const cache_key_t *key, SDL_Texture *texture);
 SDL_Texture *sdl3_raster(sdl_unit_t *u, lv_display_t *display, int w, int h, raster_cb_t cb, const void *dsc);
-void sdl3_unsupported(sdl_unit_t *u, const lv_layer_t *layer, lv_draw_dsc_type_t type);
+void sdl3_failure(sdl_unit_t *u, const char *reason);
+bool sdl3_map_fallback(sdl_unit_t *u, lv_layer_t *layer, const lv_area_t *clip);
 
 void sdl3_draw_fill(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_area_t *clip,
                     const lv_draw_fill_dsc_t *dsc, const lv_area_t *coords);

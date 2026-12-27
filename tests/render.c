@@ -44,6 +44,55 @@ static lv_obj_t *text(lv_obj_t *parent, int x, int y, int pixels, const char *s)
     return label;
 }
 
+/* A label can contain both a bitmap larger than an atlas slot and an
+ * image whose pixel format is known only inside the glyph callback. */
+static uint8_t wide[32][1200];
+IMAGE(gray_glyph, LV_COLOR_FORMAT_L8, 1, a8);
+
+static bool test_metrics(const lv_font_t *font, lv_font_glyph_dsc_t *g, uint32_t c, uint32_t next)
+{
+    (void)font;
+    (void)next;
+    if (c != 'W' && c != 'I' && c != 'H') return false;
+    uint16_t width = c == 'I' ? 64 : c == 'W' ? 300 : 1200;
+    *g = (lv_font_glyph_dsc_t){
+        .format = c == 'I' ? LV_FONT_GLYPH_FORMAT_IMAGE : LV_FONT_GLYPH_FORMAT_A8,
+        .box_w = width, .box_h = c == 'I' ? 64 : 32,
+        .adv_w = width + 4, .stride = sizeof(wide[0]), .gid.index = c
+    };
+    return true;
+}
+
+static const void *test_bitmap(lv_font_glyph_dsc_t *g, lv_draw_buf_t *buf, const lv_draw_buf_interface_t *ifc)
+{
+    (void)buf;
+    (void)ifc;
+    if (g->format == LV_FONT_GLYPH_FORMAT_IMAGE) return &gray_glyph;
+    return wide;
+}
+
+static void scene_fallback(lv_obj_t *s)
+{
+    static lv_font_t font = {.get_glyph_dsc = test_metrics, .get_glyph_bitmap = test_bitmap,
+                             .line_height = 64, .static_bitmap = 1};
+    font.fallback = lsaf_get_default_font();
+    SDL_memset(wide, 200, sizeof(wide));
+    lv_obj_t *label = text(s, 12, 20, 0, "AWIB");
+    lv_obj_set_style_text_font(label, &font, 0);
+    lv_obj_set_style_text_opa(label, LV_OPA_50, 0);
+    lv_obj_set_width(label, 520);
+    /* A clipped glyph larger than the entire atlas takes the CPU path. */
+    lv_obj_t *parent = box(s, 56, 122, 260, 84, lv_palette_main(LV_PALETTE_BLUE));
+    lv_obj_t *huge = text(parent, -48, 0, 0, "H");
+    lv_obj_set_style_text_font(huge, &font, 0);
+    lv_obj_set_width(huge, 1210);
+    /* The same L8 source as an ordinary image is rejected before dispatch. */
+    lv_obj_t *gray = lv_image_create(s);
+    lv_image_set_src(gray, &gray_glyph);
+    lv_obj_set_pos(gray, 10, 240);
+    lv_obj_set_style_text_color(label, lv_palette_main(LV_PALETTE_RED), 0);
+}
+
 static void scene_rects(lv_obj_t *s)
 {
     const int radius[] = {0, 1, 4, 12, 30, LV_RADIUS_CIRCLE};
@@ -372,12 +421,13 @@ static bool compare(const char *name, double limit, const lv_draw_sdl3_stats_t *
     double percent = 100.0 * outside / (WIDTH * HEIGHT);
     uint64_t fallbacks = 0;
     for (int i = 0; i < LV_DRAW_DSC_TYPE_COUNT; i++) fallbacks += stats->fallbacks[i];
-    printf("%-9s %s: %.3f%% of pixels differ by more than %d (largest %d), %d fallbacks\n", name,
-           percent <= limit ? "ok  " : "FAIL", percent, TOLERANCE, largest, (int)fallbacks);
+    printf("%-9s %s: %.3f%% of pixels differ by more than %d (largest %d), %d early, %d runtime, %d failures\n", name,
+           percent <= limit ? "ok  " : "FAIL", percent, TOLERANCE, largest, (int)fallbacks,
+           (int)stats->runtime_fallbacks, (int)stats->draw_failures);
     save(name, "software", reference);
     save(name, "sdl3", actual);
     save(name, "difference", difference);
-    return percent <= limit;
+    return percent <= limit && !stats->draw_failures;
 }
 
 /* Repeating exactly the same glyphs must rebuild a discarded atlas even
@@ -501,6 +551,7 @@ int main(int argc, char **argv)
         double limit; /* percentage of pixels allowed outside the tolerance */
     } scenes[] = {
         {"rects", scene_rects, 0}, {"text", scene_text, 0}, {"widgets", scene_widgets, 0.15},
+        {"fallback", scene_fallback, 0},
         {"images", scene_images, 0.35}, {"layers", scene_layers, 0.15},
         {"custom", scene_custom, 0.15}, {"reload", scene_reload, 0}, {"reload2", scene_reload, 0},
     };
@@ -512,7 +563,13 @@ int main(int argc, char **argv)
         lv_draw_sdl3_reset_stats(accelerated);
         render(accelerated, scenes[s].draw, actual);
 
-        failures += !compare(scenes[s].name, scenes[s].limit, lv_draw_sdl3_get_stats(accelerated));
+        const lv_draw_sdl3_stats_t *stats = lv_draw_sdl3_get_stats(accelerated);
+        failures += !compare(scenes[s].name, scenes[s].limit, stats);
+        if (scenes[s].draw == scene_fallback &&
+            (!stats->fallbacks[LV_DRAW_DSC_TYPE_IMAGE] || stats->runtime_fallbacks < 2 || !stats->glyph_misses)) {
+            printf("fallback FAIL: expected early rejection, both runtime paths and native glyph drawing\n");
+            failures++;
+        }
 
         char name[32];
         snprintf(name, sizeof(name), "%s+", scenes[s].name);

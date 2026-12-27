@@ -14,7 +14,9 @@ typedef struct {
     uint64_t glyph_hits, glyph_misses, glyph_flushes;
     uint64_t cache_hits, cache_misses;
     uint64_t textures_created;
-    uint64_t fallbacks[LV_DRAW_DSC_TYPE_COUNT];
+    uint64_t fallbacks[LV_DRAW_DSC_TYPE_COUNT]; /* declined before dispatch */
+    uint64_t runtime_fallbacks; /* software draws inside an accepted descriptor */
+    uint64_t draw_failures;     /* rendering errors detected by this unit */
 } lv_draw_sdl3_stats_t;
 
 /* A unit owns the textures of one renderer. Select it for a display with

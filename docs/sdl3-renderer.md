@@ -73,6 +73,17 @@ the software renderer. Each kind is logged once, for example
 Drawing into a canvas or another CPU buffer also uses software, without a
 readback.
 
+Some decisions are possible only after dispatch. Bitmap glyphs up to 256
+pixels per side use the atlas. Larger ones use a temporary texture up to
+1024 pixels per side. Beyond that limit, or if the upload fails, LVGL blends
+the visible coverage into the mapped target. The rest of the label continues
+through SDL3. When a decoder returns a format the SDL3 converter cannot handle,
+LVGL draws the current decoded tile in software. This preserves draw order and
+avoids replaying translucent content. The software unit must support the format.
+
+Builds with FreeType, vector graphics and ThorVG enabled together delegate
+labels to software so outline glyphs can use LVGL's vector setup.
+
 ## Limitations
 
 - Only the frames described under verification have been checked.
@@ -101,7 +112,9 @@ readback.
 | macOS 27, Apple M2 | Compared with software on the Metal, OpenGL and gpu drivers |
 | iOS 26.5 simulator | `font_sample` and `textedit_sample` started and displayed. No input testing |
 | iOS device | Not tested |
-| Linux, Windows, Web | Not built |
+| Linux | OpenGL under X11, visual regression and window lifecycle tests |
+| Windows | MinGW build, visual regression and window lifecycle tests under Wine with OpenGL |
+| Web | Emscripten build, Chromium button sample |
 | Android | Built all four samples for arm64-v8a and x86_64. Verified calculator rendering and touch input on a Samsung SM-M156B using OpenGL ES. |
 
 Not yet exercised anywhere: a real renderer device reset, backgrounding on
@@ -111,7 +124,9 @@ pointer input with this backend.
 ## Visual tests
 
 `test-render` draws each scene with both renderers, then moves some widgets and
-compares the partial redraw too. It also opens, resizes and closes windows.
+compares the partial redraw too. The fallback scene mixes ordinary text, an
+oversized glyph, a grayscale image glyph and clipped coverage. The tests also
+exercise cache drops, simulated device resets and draw unit reuse.
 Pass a directory to the executable to get BMP files of both and their
 difference.
 
@@ -128,8 +143,11 @@ rotated or scaled images.
 
 ## Diagnostics
 
-`lv_draw_sdl3_get_stats()` and `lv_draw_sdl3_print_stats()` report uploads,
-readbacks, fallbacks by descriptor type and cache hits. To find whether a
+`lv_draw_sdl3_get_stats()` and `lv_draw_sdl3_print_stats()` distinguish
+descriptors declined before dispatch (`fallbacks`), software draws within
+accepted descriptors (`runtime_fallbacks`) and errors detected by the SDL3
+unit (`draw_failures`). A fallback count alone cannot confirm correct pixels.
+The statistics also include uploads, readbacks and cache hits. To find whether a
 defect belongs to this backend, compare with a `RENDERER=software` build.
 
 ## Benchmarks

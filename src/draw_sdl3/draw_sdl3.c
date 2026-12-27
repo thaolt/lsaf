@@ -7,6 +7,18 @@
  * as a canvas, go to the software unit. So does everything declined below:
  * LVGL maps the target, which reads it back, draws and uploads it again. That
  * keeps drawing order and blending correct at a cost. */
+static void sdl3_unsupported(sdl_unit_t *u, const lv_layer_t *layer, lv_draw_dsc_type_t type)
+{
+    static const char *const names[] = {"none", "fill", "border", "box shadow", "letter", "label", "image",
+                                        "layer", "line", "arc", "triangle", "mask rectangle", "blur"};
+    u->stats.fallbacks[type]++;
+    if (u->logged[type]) return;
+    u->logged[type] = true;
+    SDL_Log("LSAF SDL3 draw: software fallback for %s (%dx%d target)",
+            (size_t)type < SDL_arraysize(names) ? names[type] : "other",
+            (int)lv_area_get_width(&layer->buf_area), (int)lv_area_get_height(&layer->buf_area));
+}
+
 static bool accept(lv_draw_unit_t *unit, const lv_layer_t *layer, lv_draw_dsc_type_t type, bool supported)
 {
     if (!sdl3_is_target(layer)) return false;
@@ -39,7 +51,13 @@ static bool can_letter(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_draw_le
 
 static bool can_label(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_draw_label_dsc_t *dsc)
 {
-    return accept(unit, layer, LV_DRAW_DSC_TYPE_LABEL, dsc->rotation % 3600 == 0);
+    bool supported = dsc->rotation % 3600 == 0;
+#if LV_USE_FREETYPE && LV_USE_VECTOR_GRAPHIC && LV_USE_THORVG
+    /* Outline glyphs require the software label renderer's vector setup.
+     * Even a bitmap font can resolve a character through a vector fallback. */
+    supported = false;
+#endif
+    return accept(unit, layer, LV_DRAW_DSC_TYPE_LABEL, supported);
 }
 
 static bool image_supported(const lv_draw_image_dsc_t *dsc)
@@ -111,19 +129,28 @@ static const lv_draw_unit_draw_cbs_t callbacks = {
     .can_draw_blur_cb = can_blur,
 };
 
-void sdl3_unsupported(sdl_unit_t *u, const lv_layer_t *layer, lv_draw_dsc_type_t type)
+/* ---- Drawing helpers ---------------------------------------------------- */
+
+void sdl3_failure(sdl_unit_t *u, const char *reason)
 {
-    static const char *const names[] = {"none", "fill", "border", "box shadow", "letter", "label", "image",
-                                        "layer", "line", "arc", "triangle", "mask rectangle", "blur"};
-    u->stats.fallbacks[type]++;
-    if (u->logged[type]) return;
-    u->logged[type] = true;
-    SDL_Log("LSAF SDL3 draw: software fallback for %s (%dx%d target)",
-            (size_t)type < SDL_arraysize(names) ? names[type] : "other",
-            (int)lv_area_get_width(&layer->buf_area), (int)lv_area_get_height(&layer->buf_area));
+    u->stats.draw_failures++;
+    SDL_Log("LSAF SDL3 draw failed: %s", reason);
 }
 
-/* ---- Drawing helpers ---------------------------------------------------- */
+/* LVGL has already dispatched the descriptor. Map only the visible part of
+ * this operation, relative to the layer, just like LVGL's map_layer(). */
+bool sdl3_map_fallback(sdl_unit_t *u, lv_layer_t *layer, const lv_area_t *clip)
+{
+    lv_area_t area;
+    if (!lv_area_intersect(&area, clip, &layer->buf_area)) return false;
+    lv_area_move(&area, -layer->buf_area.x1, -layer->buf_area.y1);
+    if (lv_draw_buf_map(layer->draw_buf, &area, LV_DRAW_BUF_ACCESS_RW, &layer->draw_buf_mapping) != LV_RESULT_OK) {
+        sdl3_failure(u, "cannot map software fallback target");
+        return false;
+    }
+    u->stats.runtime_fallbacks++;
+    return true;
+}
 
 bool sdl3_is_target(const lv_layer_t *layer)
 {
@@ -136,8 +163,11 @@ bool sdl3_begin(sdl_unit_t *u, lv_layer_t *layer, const lv_area_t *clip)
     if (!lv_area_intersect(&area, clip, &layer->buf_area)) return false;
     SDL_Rect rect = {area.x1 - layer->buf_area.x1, area.y1 - layer->buf_area.y1,
                      lv_area_get_width(&area), lv_area_get_height(&area)};
-    if (!SDL_SetRenderTarget(u->renderer, lv_draw_sdl3_get_texture(layer->draw_buf))) return false;
-    SDL_SetRenderClipRect(u->renderer, &rect);
+    if (!SDL_SetRenderTarget(u->renderer, lv_draw_sdl3_get_texture(layer->draw_buf)) ||
+        !SDL_SetRenderClipRect(u->renderer, &rect)) {
+        sdl3_failure(u, SDL_GetError());
+        return false;
+    }
     u->stats.draws++;
     return true;
 }
@@ -154,7 +184,7 @@ void sdl3_fill_rect(sdl_unit_t *u, const lv_layer_t *layer, const lv_area_t *are
     SDL_FRect rect = sdl3_rect(layer, area);
     SDL_SetRenderDrawBlendMode(u->renderer, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(u->renderer, color.red, color.green, color.blue, opa >= LV_OPA_MAX ? 255 : opa);
-    SDL_RenderFillRect(u->renderer, &rect);
+    if (!SDL_RenderFillRect(u->renderer, &rect)) sdl3_failure(u, SDL_GetError());
 }
 
 void sdl3_copy(sdl_unit_t *u, SDL_Texture *texture, const SDL_FRect *src, const SDL_FRect *dst,
@@ -162,7 +192,7 @@ void sdl3_copy(sdl_unit_t *u, SDL_Texture *texture, const SDL_FRect *src, const 
 {
     SDL_SetTextureColorMod(texture, color.red, color.green, color.blue);
     SDL_SetTextureAlphaMod(texture, opa >= LV_OPA_MAX ? 255 : opa);
-    SDL_RenderTexture(u->renderer, texture, src, dst);
+    if (!SDL_RenderTexture(u->renderer, texture, src, dst)) sdl3_failure(u, SDL_GetError());
 }
 
 /* ---- Textures and caches ------------------------------------------------ */
@@ -227,7 +257,10 @@ bool sdl3_cache_put(sdl_unit_t *u, const cache_key_t *key, SDL_Texture *texture)
 SDL_Texture *sdl3_raster(sdl_unit_t *u, lv_display_t *display, int w, int h, raster_cb_t cb, const void *dsc)
 {
     lv_draw_buf_t *buffer = lv_draw_buf_create_layer(lv_draw_buf_get_cpu_interface(), w, h, LV_COLOR_FORMAT_ARGB8888);
-    if (!buffer) return NULL;
+    if (!buffer) {
+        sdl3_failure(u, "cannot allocate shape buffer");
+        return NULL;
+    }
     lv_draw_buf_clear(buffer, NULL);
 
     lv_layer_t layer;
@@ -241,6 +274,7 @@ SDL_Texture *sdl3_raster(sdl_unit_t *u, lv_display_t *display, int w, int h, ras
 
     SDL_Texture *texture = sdl3_upload(u, lv_draw_buf_cpu_get(buffer)->data, w, h, buffer->header.stride);
     lv_draw_buf_destroy(buffer);
+    if (!texture) sdl3_failure(u, "cannot upload shape texture");
     return texture;
 }
 
@@ -329,7 +363,7 @@ static lv_result_t clear_buffer(const lv_draw_buf_interface_t *ifc, lv_draw_buf_
     SDL_SetRenderClipRect(u->renderer, NULL);
     SDL_SetRenderDrawBlendMode(u->renderer, SDL_BLENDMODE_NONE);
     SDL_SetRenderDrawColor(u->renderer, 0, 0, 0, 0);
-    SDL_RenderFillRect(u->renderer, &rect);
+    if (!SDL_RenderFillRect(u->renderer, &rect)) sdl3_failure(u, SDL_GetError());
     return LV_RESULT_OK;
 }
 
@@ -400,7 +434,7 @@ static void unmap_buffer(const lv_draw_buf_interface_t *ifc, lv_draw_buf_mapping
         if (texture && SDL_UpdateTexture(texture, &rect, pixels, pitch))
             u->stats.upload_bytes += (uint64_t)rect.w * rect.h * 4;
         else
-            SDL_Log("LSAF SDL3 draw: cannot upload a software drawing: %s", SDL_GetError());
+            sdl3_failure(u, "cannot upload a software drawing");
         SDL_free(converted);
     }
     lv_free(mapping->data);
@@ -500,6 +534,7 @@ void lv_draw_sdl3_print_stats(lv_display_t *display, int frames)
     SDL_Log("per frame: draws %.1f, uploads %.0f B, readbacks %.2f (%.0f B), fallbacks %.2f",
             (double)s->draws / frames, (double)s->upload_bytes / frames, (double)s->readbacks / frames,
             (double)s->readback_bytes / frames, (double)fallbacks / frames);
+    SDL_Log("runtime fallbacks %" SDL_PRIu64 ", draw failures %" SDL_PRIu64, s->runtime_fallbacks, s->draw_failures);
     SDL_Log("glyphs %" SDL_PRIu64 " hits %" SDL_PRIu64 " misses %" SDL_PRIu64 " flushes, cache %" SDL_PRIu64
             " hits %" SDL_PRIu64 " misses, %" SDL_PRIu64 " textures created, %u cached (%u KiB), %u pooled",
             s->glyph_hits, s->glyph_misses, s->glyph_flushes, s->cache_hits, s->cache_misses,
