@@ -11,8 +11,14 @@ endif
 EXE := .exe
 CFLAGS += -ffunction-sections -fdata-sections
 LDFLAGS += -Wl,--gc-sections -static-libgcc
-RUNTIME := $(BUILD)/SDL3.dll
+SDL_BIN := $(shell $(PKG_CONFIG) --variable=prefix sdl3)/bin
+# MinGW can import winpthreads for thread-local storage even with static libgcc.
+MINGW_BIN := $(shell $(CC) -print-sysroot)/mingw/bin
+WINPTHREAD := $(firstword $(wildcard $(MINGW_BIN)/libwinpthread-1.dll $(SDL_BIN)/libwinpthread-1.dll))
+RUNTIME := $(BUILD)/SDL3.dll $(addprefix $(BUILD)/,$(notdir $(WINPTHREAD)))
 
-$(RUNTIME): $(shell $(PKG_CONFIG) --variable=prefix sdl3)/bin/SDL3.dll
+$(BUILD)/SDL3.dll: $(SDL_BIN)/SDL3.dll
+$(BUILD)/libwinpthread-1.dll: $(WINPTHREAD)
+$(RUNTIME):
 	@mkdir -p $(@D)
 	cp $< $@

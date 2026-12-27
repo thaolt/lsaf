@@ -40,7 +40,8 @@ make -f Makefile.win32 -j8 run-calculator_sample
 ```
 
 The build places all eight 64-bit executables in `build-win32/`. To run a
-sample on Windows, copy its `.exe` and the accompanying `SDL3.dll` together.
+sample on Windows, copy its `.exe` and the accompanying DLLs together
+(`SDL3.dll` and, when supplied by MinGW, `libwinpthread-1.dll`).
 
 ### Android from Linux
 
