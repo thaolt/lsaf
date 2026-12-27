@@ -9,6 +9,13 @@ static void atlas_reset(sdl_unit_t *u)
     u->atlas_x = u->atlas_y = u->atlas_row = 0;
 }
 
+void sdl3_drop_atlas(sdl_unit_t *u)
+{
+    SDL_DestroyTexture(u->atlas);
+    u->atlas = NULL;
+    atlas_reset(u);
+}
+
 /* Copy coverage into a free atlas region. One pixel of padding separates glyphs. */
 static bool atlas_add(sdl_unit_t *u, glyph_t *glyph, const uint8_t *alpha, uint32_t stride)
 {
@@ -54,14 +61,6 @@ static const glyph_t *atlas_glyph(sdl_unit_t *u, lv_draw_glyph_dsc_t *dsc)
     lv_font_glyph_dsc_t *g = dsc->g;
     const lv_font_t *font = g->resolved_font;
     glyph_t key = {font, font->dsc, g->gid.index, g->box_w, g->box_h, font->line_height, 0, 0};
-    bool found;
-    glyph_t *slot = atlas_slot(u, &key, &found);
-    if (found) {
-        u->stats.glyph_hits++;
-        return slot;
-    }
-    u->stats.glyph_misses++;
-
     if (!u->atlas) {
         u->atlas = SDL_CreateTexture(u->renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC,
                                      ATLAS_SIZE, ATLAS_SIZE);
@@ -69,9 +68,15 @@ static const glyph_t *atlas_glyph(sdl_unit_t *u, lv_draw_glyph_dsc_t *dsc)
         SDL_SetTextureBlendMode(u->atlas, SDL_BLENDMODE_BLEND);
         SDL_SetTextureScaleMode(u->atlas, SDL_SCALEMODE_NEAREST);
         u->stats.textures_created++;
-        atlas_reset(u);
-        slot = atlas_slot(u, &key, &found);
     }
+
+    bool found;
+    glyph_t *slot = atlas_slot(u, &key, &found);
+    if (found) {
+        u->stats.glyph_hits++;
+        return slot;
+    }
+    u->stats.glyph_misses++;
 
     const uint8_t *alpha;
     uint32_t stride;

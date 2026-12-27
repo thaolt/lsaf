@@ -380,6 +380,52 @@ static bool compare(const char *name, double limit, const lv_draw_sdl3_stats_t *
     return percent <= limit;
 }
 
+/* Repeating exactly the same glyphs must rebuild a discarded atlas even
+ * when no new character would otherwise trigger a texture allocation. */
+static bool check_atlas(lsaf_window_t *win, const char *name)
+{
+    lv_draw_sdl3_reset_stats(win->display);
+    render(win->display, scene_text, actual);
+    const lv_draw_sdl3_stats_t *stats = lv_draw_sdl3_get_stats(win->display);
+    bool match = compare(name, 0, stats);
+    if (!stats->glyph_misses || !stats->glyph_hits) {
+        printf("%s FAIL: expected both new and cached glyphs\n", name);
+        return false;
+    }
+    return match;
+}
+
+static int atlas_lifetime(lv_display_t *software)
+{
+    lsaf_window_t *main_window = lsaf_window_get_main();
+    render(software, scene_text, reference);
+    lsaf_window_make_current(main_window);
+    lv_draw_unit_t *previous = NULL;
+    int failures = 0;
+    for (int i = 0; i < 2; i++) {
+        lsaf_window_t *win = lsaf_window_create("LSAF atlas", WIDTH, HEIGHT);
+        if (!win) return failures + 1;
+        if (!previous) {
+            previous = win->draw_unit;
+            failures += !check_atlas(win, "atlas");
+            lv_draw_sdl3_drop_caches(win->draw_unit);
+            failures += !check_atlas(win, "drop");
+            lsaf_sdl_display_reset(win);
+            failures += !check_atlas(win, "reset");
+        } else {
+            if (win->draw_unit != previous) {
+                printf("reuse FAIL: expected the released draw unit\n");
+                failures++;
+            }
+            failures += !check_atlas(win, "reuse");
+        }
+        lsaf_window_destroy(win);
+        lsaf_window_reap();
+        lsaf_window_make_current(main_window);
+    }
+    return failures;
+}
+
 static uint32_t unit_count(void)
 {
     uint32_t count = 0;
@@ -479,6 +525,7 @@ int main(int argc, char **argv)
         capture(accelerated, actual);
         failures += !compare(name, scenes[s].limit, lv_draw_sdl3_get_stats(accelerated));
     }
+    failures += atlas_lifetime(software);
     lv_display_delete(software);
     bool alive = lifecycle();
     printf("lifecycle %s\n", alive ? "ok" : "FAIL");

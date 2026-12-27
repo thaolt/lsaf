@@ -109,6 +109,7 @@ void sdl3_draw_arc(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_area_t *cli
 bool sdl3_can_mask(sdl_unit_t *u, const lv_layer_t *layer);
 void sdl3_draw_mask_rect(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_area_t *clip,
                          const lv_draw_mask_rect_dsc_t *dsc);
+void sdl3_drop_atlas(sdl_unit_t *u);
 void sdl3_draw_label(lv_draw_unit_t *unit, lv_layer_t *layer, const lv_area_t *clip,
                      const lv_draw_label_dsc_t *dsc, const lv_area_t *coords);
 bool sdl3_image_format_supported(lv_color_format_t cf);

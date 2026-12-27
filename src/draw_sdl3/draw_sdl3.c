@@ -460,8 +460,7 @@ void lv_draw_sdl3_drop_caches(lv_draw_unit_t *unit)
     while (u->cache_count) cache_remove(u, u->cache_count - 1);
     while (u->pool_count) SDL_DestroyTexture(u->pool[--u->pool_count]);
     u->pool_bytes = 0;
-    SDL_DestroyTexture(u->atlas);
-    u->atlas = NULL;
+    sdl3_drop_atlas(u);
 }
 
 void lv_draw_sdl3_destroy(lv_draw_unit_t *unit)
