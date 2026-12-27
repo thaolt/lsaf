@@ -18,6 +18,12 @@ bool lsaf_init_resizable(const char *title, int width, int height);
 void lsaf_run(void);
 void lsaf_deinit(void);
 
+#ifdef __EMSCRIPTEN__
+/* Call after a commit or file write on the main thread. Yields to the
+ * browser until IndexedDB completes. False means changes remain unsaved. */
+bool lsaf_web_sync_storage(void);
+#endif
+
 typedef enum {
     LSAF_FONT_SANS,
     LSAF_FONT_MONO

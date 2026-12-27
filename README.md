@@ -100,9 +100,15 @@ HTTPS or localhost. Opening the file from disk does not work.
   `APP_NAME`; other paths are lost on reload. Writes reach IndexedDB shortly
   after a file is closed, renamed or deleted, not at `fsync`. Browsers can
   evict or clear site data, so offer an export. A second tab is refused.
+  After a critical write, flush application buffers or commit the transaction,
+  then call `lsaf_web_sync_storage()` under `#ifdef __EMSCRIPTEN__`. It yields
+  the main thread until IndexedDB finishes. On false, keep the tab open and
+  treat the change as unsaved. The banner lets the user retry without reloading.
+  Closing or killing a tab before completion can lose pending writes.
 - **Windows.** One window. `lsaf_window_create()` returns NULL for a second.
 - **Files.** `SDL_ShowOpenFileDialog` and `SDL_ShowSaveFileDialog` work for a
-  single file, shortly after a click or key press. A save callback must write
+  single file, shortly after a click or key press. Imports above 64 MiB return
+  a NULL file list before the browser reads the file. A save callback must write
   the file before returning; it is then downloaded.
 - **Text.** A hidden input supplies IME composition and browser paste
   (Ctrl/Cmd+V). The Paste menu command only sees text copied or pasted within

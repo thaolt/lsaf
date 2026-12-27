@@ -1,6 +1,6 @@
 // Runs before main(). Files below /libsdl/<app> (SDL_GetPrefPath(NULL, app))
 // are loaded from IndexedDB and written back after they change.
-Module['lsafStatus'] = (message, button) => {
+Module['lsafStatus'] = (message, button, action) => {
     let box = document.getElementById('lsaf-status');
     if (!box) {
         box = document.body.appendChild(document.createElement('div'));
@@ -12,7 +12,7 @@ Module['lsafStatus'] = (message, button) => {
     if (button) {
         const reload = box.appendChild(document.createElement('button'));
         reload.textContent = button;
-        reload.onclick = () => location.reload();
+        reload.onclick = action || (() => location.reload());
     }
 };
 
@@ -31,34 +31,82 @@ Module['preRun'] = [].concat(Module['preRun'] || [], () => {
             Module['lsafStatus']('The application is already open in another tab.', 'Retry');
             return;
         }
-        const syncfs = IDBFS.syncfs;
-        const report = (error, done) => {
-            if (error) {
-                console.error('Storage sync failed', error);
-                Module['lsafStatus']('Changes could not be saved. Free browser storage and reload.', 'Reload');
+        let pending = false, saving = false, failed = false, stopped = false;
+        let waiters = [];
+
+        // One writer. A request during a save needs a fresh pass because
+        // IDBFS may already have enumerated the files for this transaction.
+        function save() {
+            if (saving || !pending) return;
+            saving = true;
+            pending = false;
+            const batch = waiters;
+            waiters = [];
+            function finish(error) {
+                saving = false;
+                if (error) {
+                    console.error('Storage sync failed', error);
+                    failed = true;
+                    Module['lsafStatus']('Changes are unsaved. Keep this tab open and check browser storage.',
+                                         'Retry save', schedule);
+                } else {
+                    if (failed) document.getElementById('lsaf-status')?.remove();
+                    failed = false;
+                    if (stopped && !pending) Module['lsafStatus']('The application has closed.', 'Reload');
+                }
+                for (const resolve of batch) resolve(!error);
+                if (pending) queueMicrotask(save);
             }
-            done(error);
-        };
-        // Retry once: a file can be deleted while a sync is reading the list.
-        IDBFS.syncfs = (mount, populate, done) => syncfs(mount, populate, first => {
-            if (!first) done(null);
-            else syncfs(mount, populate, error => report(error, done));
+            try { FS.syncfs(false, finish); }
+            catch (error) { finish(error); }
+        }
+        function schedule() {
+            if (!pending) queueMicrotask(save);
+            pending = true;
+        }
+        Module['lsafSync'] = () => new Promise(resolve => {
+            waiters.push(resolve);
+            schedule();
         });
+        Module['lsafStopped'] = () => {
+            stopped = true;
+            schedule();
+        };
+
         FS.mkdirTree(path);
         FS.mount(IDBFS, { autoPersist: true }, path);
-        FS.syncfs(true, error => {
-            if (!error) removeRunDependency('lsaf-storage');
-        });
+        // Population itself creates files. Suppress automatic writes until
+        // the initial read succeeds, including when it fails part-way.
+        const originalQueue = IDBFS.queuePersist;
+        let ready = false;
+        IDBFS.queuePersist = mount => {
+            if (mount.mountpoint !== path) return originalQueue(mount);
+            if (ready) schedule();
+        };
+        function loaded(error) {
+            if (error) {
+                console.error('Storage load failed', error);
+                Module['lsafStatus']('Could not load saved data. Application startup paused.', 'Retry');
+                return;
+            }
+            ready = true;
+            addEventListener('beforeunload', event => {
+                if (pending || saving || failed) {
+                    event.preventDefault();
+                    event.returnValue = true;
+                }
+            });
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden && !stopped) schedule();
+            });
+            removeRunDependency('lsaf-storage');
+        }
+        try { FS.syncfs(true, loaded); }
+        catch (error) { loaded(error); }
         navigator.storage?.persist?.();
         return new Promise(() => {}); // Hold the lock for the lifetime of the page.
-    });
-
-    let saving = false;
-    IDBFS.onAutoPersistStateChanged = active => saving = active;
-    addEventListener('beforeunload', event => {
-        if (saving) event.preventDefault();
-    });
-    Module['lsafStopped'] = () => FS.syncfs(false, error => {
-        if (!error) Module['lsafStatus']('The application has closed.', 'Reload');
+    }).catch(error => {
+        console.error(error);
+        Module['lsafStatus']('Could not initialize browser storage.', 'Retry');
     });
 });

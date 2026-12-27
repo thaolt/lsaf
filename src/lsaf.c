@@ -102,12 +102,15 @@ void lsaf_run(void)
     running = true;
     lsaf_sdl_keyboard_sync();
     while (running) {
+#ifdef __EMSCRIPTEN__
+        size_t queued_texts = lsaf_web_text_count();
+#endif
         while (SDL_PollEvent(&event)) {
             dispatch(&event);
             lsaf_sdl_keyboard_sync();
         }
 #ifdef __EMSCRIPTEN__
-        lsaf_web_poll();
+        lsaf_web_poll(queued_texts);
 #endif
         uint32_t delay = lv_timer_handler();
         lsaf_window_reap();

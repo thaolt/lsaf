@@ -70,7 +70,8 @@ void lsaf_web_canvas_size(int width, int height, int resizable);
 void lsaf_web_text_input(SDL_Window *window, bool password);
 void lsaf_web_text_area(const SDL_Rect *area);
 void lsaf_web_copy(const char *text);
-void lsaf_web_poll(void);
+size_t lsaf_web_text_count(void);
+void lsaf_web_poll(size_t queued_texts);
 void lsaf_web_stopped(void);
 #endif
 

@@ -8,6 +8,10 @@
 
 EM_JS_DEPS(lsaf_web, "$UTF8ToString,$stringToNewUTF8");
 
+EM_ASYNC_JS(bool, lsaf_web_sync_storage, (void), {
+    return await Module.lsafSync();
+});
+
 /* An invisible input owns the DOM focus while an LVGL field is being edited.
  * SDL still sees keys as they bubble to the window. Characters SDL handled
  * through keypress never reach the input, so only composed text arrives here. */
@@ -33,6 +37,22 @@ EM_JS(void, web_text_start, (int password), {
                 _lsaf_web_shortcut(key.charCodeAt(0), event.shiftKey);
             }
         });
+        // Soft keyboards can send only beforeinput, even on an empty input.
+        // A physical key already reaches SDL, so suppress its DOM edit.
+        input.addEventListener('keydown', event => {
+            if (!event.isComposing && event.keyCode !== 229 &&
+                (event.key === 'Backspace' || event.key === 'Delete')) event.preventDefault();
+        });
+        function deletion(event) {
+            if (event.isComposing) return false;
+            const type = event.inputType;
+            if (type !== 'deleteContentBackward' && type !== 'deleteContentForward') return false;
+            _lsaf_web_delete(type === 'deleteContentForward');
+            return true;
+        }
+        input.addEventListener('beforeinput', event => {
+            if (event.cancelable && deletion(event)) event.preventDefault();
+        });
         input.addEventListener('paste', event => {
             event.preventDefault();
             _lsaf_web_paste(stringToNewUTF8(event.clipboardData.getData('text/plain')));
@@ -45,6 +65,7 @@ EM_JS(void, web_text_start, (int password), {
         });
         input.addEventListener('input', event => {
             if (event.isComposing) return;
+            if (deletion(event)) return;
             if (event.inputType === 'insertText' && event.data) send(0, event.data);
             input.value = "";
         });
@@ -85,16 +106,20 @@ EM_JS(void, web_open, (void *request, const char *accept), {
     input.style.display = 'none';
     const finish = path => {
         input.remove();
-        _lsaf_web_picked(request, path ? stringToNewUTF8(path) : 0);
+        _lsaf_web_picked(request, path === null ? 0 : stringToNewUTF8(path));
     };
     input.addEventListener('cancel', () => finish(""));
     input.addEventListener('change', async () => {
         const file = input.files[0];
         if (!file) return finish("");
+        if (file.size > 64 * 1024 * 1024) {
+            console.error('LSAF file import exceeds 64 MiB');
+            return finish(null);
+        }
         try {
             const bytes = new Uint8Array(await file.arrayBuffer());
             /* Keep one picked file in memory. */
-            if (Module.lsafPicked) FS.unlink(Module.lsafPicked);
+            if (Module.lsafPicked && FS.analyzePath(Module.lsafPicked).exists) FS.unlink(Module.lsafPicked);
             Module.lsafPicked = null;
             FS.mkdirTree('/tmp/lsaf-open');
             const path = '/tmp/lsaf-open/' + file.name;
@@ -129,8 +154,8 @@ EM_JS(void, lsaf_web_canvas_size, (int width, int height, int resizable), {
 });
 
 /* Strings referenced by queued SDL events. */
-static char *texts[64];
-static int text_count;
+static char **texts;
+static size_t text_count, text_capacity;
 static SDL_WindowID text_window;
 
 typedef struct request {
@@ -163,19 +188,43 @@ EMSCRIPTEN_KEEPALIVE void lsaf_web_text(int editing, char *text)
         event.text.windowID = text_window;
         event.text.text = text;
     }
-    if (text_count < (int)SDL_arraysize(texts) && SDL_PushEvent(&event)) texts[text_count++] = text;
-    else free(text);
+    if (text_count == text_capacity) {
+        size_t capacity = text_capacity ? text_capacity * 2 : 64;
+        char **grown = realloc(texts, capacity * sizeof(*texts));
+        if (!grown) {
+            SDL_Log("Out of memory queuing browser text");
+            free(text);
+            return;
+        }
+        texts = grown;
+        text_capacity = capacity;
+    }
+    if (SDL_PushEvent(&event)) texts[text_count++] = text;
+    else {
+        SDL_Log("Cannot queue browser text: %s", SDL_GetError());
+        free(text);
+    }
 }
 
-EMSCRIPTEN_KEEPALIVE void lsaf_web_shortcut(int key, int shift)
+static void push_key(SDL_Keycode key, SDL_Keymod mods)
 {
     SDL_Event event = {0};
     event.type = SDL_EVENT_KEY_DOWN;
     event.key.windowID = text_window;
     event.key.key = (SDL_Keycode)key;
-    event.key.mod = SDL_KMOD_LCTRL | (shift ? SDL_KMOD_LSHIFT : 0);
+    event.key.mod = mods;
     event.key.down = true;
     SDL_PushEvent(&event);
+}
+
+EMSCRIPTEN_KEEPALIVE void lsaf_web_delete(int forward)
+{
+    push_key(forward ? SDLK_DELETE : SDLK_BACKSPACE, 0);
+}
+
+EMSCRIPTEN_KEEPALIVE void lsaf_web_shortcut(int key, int shift)
+{
+    push_key(key, SDL_KMOD_LCTRL | (shift ? SDL_KMOD_LSHIFT : 0));
 }
 
 EMSCRIPTEN_KEEPALIVE void lsaf_web_paste(char *text)
@@ -210,11 +259,20 @@ void lsaf_web_copy(const char *text)
     web_copy(text);
 }
 
+size_t lsaf_web_text_count(void)
+{
+    return text_count;
+}
+
 /* Call after draining the event queue. Dialog callbacks run here so that
  * applications may use LVGL from them. */
-void lsaf_web_poll(void)
+void lsaf_web_poll(size_t queued_texts)
 {
-    while (text_count) free(texts[--text_count]);
+    /* Asyncify can yield inside dispatch. Events added after SDL's poll
+     * sentinel still own their strings until the next pass. */
+    for (size_t i = 0; i < queued_texts; i++) free(texts[i]);
+    text_count -= queued_texts;
+    if (text_count) memmove(texts, texts + queued_texts, text_count * sizeof(*texts));
     while (finished) {
         request_t *request = finished;
         finished = request->next;
@@ -287,7 +345,16 @@ void SDL_ShowSaveFileDialog(SDL_DialogFileCallback callback, void *userdata, SDL
     complete(request);
 }
 
-EM_JS(void, lsaf_web_stopped, (void), {
+EM_JS(void, web_stop, (void), {
     Module.lsafStopped?.();
 });
+
+void lsaf_web_stopped(void)
+{
+    while (text_count) free(texts[--text_count]);
+    free(texts);
+    texts = NULL;
+    text_capacity = 0;
+    web_stop();
+}
 #endif
