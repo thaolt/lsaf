@@ -36,9 +36,10 @@ into a CPU framebuffer. SDL3 presents it through a renderer that may use the GPU
 | `src/textedit/history.c` | Per-field undo and redo |
 | `src/textedit/context_menu.c` | Desktop and touch editing menus |
 | `src/sdl_ime.c` | Composition preview, caret geometry and native text input |
+| `src/lsaf_ios.c`, `mk/ios.mk`, `platform/ios/` | UIKit entry point, app bundle build, signing and `Info.plist` |
 | `src/lsaf_web.c`, `platform/web/` | Browser text input, clipboard, file dialogs, storage and page shell |
 
-Desktop and Android share `mk/sources.mk` for C files in `src/` and
+Desktop, Android and iOS share `mk/sources.mk` for C files in `src/` and
 `src/textedit/`. Keep application code independent of private driver headers. When adding a
 source file or sample, update the source lists, targets, dependency includes
 and cleanup rules in every applicable Makefile. Keep LVGL configuration flags
@@ -110,6 +111,16 @@ make -f Makefile.macos -j8 run-calculator_sample
 
 Outputs go to `build/macos/`. The macOS clean target removes that directory.
 Desktop clean targets preserve the Android debug keystore.
+
+### iOS
+
+Run `make -f Makefile.ios -j8`, then `run-<sample>` with a booted simulator.
+Outputs go to `build/ios/<sdk>/`. SDL comes from the pinned submodule through
+`xcodebuild`, skipping its `.metal` sources. `IOS_SDK=iphoneos` without a signing
+identity only checks that device code builds. Layout and input must respect the
+safe area. The simulator reports the Mac keyboard as hardware, so test the
+on-screen keyboard, touch gestures, IMEs and rotation by hand and say which ran.
+`SIMCTL_CHILD_*` variables and `simctl launch --console-pty` help with probes.
 
 ### Android and standalone projects
 

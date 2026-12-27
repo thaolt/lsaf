@@ -1,5 +1,44 @@
 #include "sdl_driver.h"
 
+/* Render output available to LVGL, in native pixels. */
+static bool drawable_area(lsaf_window_t *win, SDL_Rect *area)
+{
+#ifdef SDL_PLATFORM_IOS
+    /* iOS windows extend under the status bar, notch and home indicator. */
+    SDL_Rect safe;
+    float density = SDL_GetWindowPixelDensity(win->window);
+    if (density <= 0 || !SDL_GetWindowSafeArea(win->window, &safe)) return false;
+    area->x = (int)SDL_lroundf(safe.x * density);
+    area->y = (int)SDL_lroundf(safe.y * density);
+    area->w = (int)SDL_lroundf(safe.w * density);
+    area->h = (int)SDL_lroundf(safe.h * density);
+#else
+    area->x = area->y = 0;
+    if (!SDL_GetRenderOutputSize(win->renderer, &area->w, &area->h)) return false;
+#endif
+    return area->w > 0 && area->h > 0;
+}
+
+#ifdef SDL_PLATFORM_IOS
+/* Fixed layouts are scaled and centered in the safe area. SDL maps input
+ * through the same viewport and scale. */
+static void fit_safe_area(lsaf_window_t *win)
+{
+    SDL_Rect area;
+    if (!drawable_area(win, &area)) return;
+    int width = lv_display_get_horizontal_resolution(win->display);
+    int height = lv_display_get_vertical_resolution(win->display);
+    float scale = win->resizable ? 1.0f : SDL_min((float)area.w / width, (float)area.h / height);
+    SDL_Rect viewport = {
+        (int)SDL_lroundf((area.x + (area.w - width * scale) / 2) / scale),
+        (int)SDL_lroundf((area.y + (area.h - height * scale) / 2) / scale),
+        width, height
+    };
+    SDL_SetRenderScale(win->renderer, scale, scale);
+    SDL_SetRenderViewport(win->renderer, &viewport);
+}
+#endif
+
 static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *data)
 {
     (void)area;
@@ -12,6 +51,11 @@ static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *data)
         SDL_SetRenderDrawColor(win->renderer, 245, 245, 245, 255);
         SDL_RenderClear(win->renderer);
     }
+#elif defined(SDL_PLATFORM_IOS)
+    /* Extend the screen background into the margins around the safe area. */
+    lv_color_t color = lv_obj_get_style_bg_color(lv_display_get_screen_active(display), LV_PART_MAIN);
+    SDL_SetRenderDrawColor(win->renderer, color.red, color.green, color.blue, 255);
+    SDL_RenderClear(win->renderer);
 #endif
     SDL_RenderTexture(win->renderer, win->texture, NULL, NULL);
     SDL_RenderPresent(win->renderer);
@@ -25,6 +69,14 @@ bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, i
     }
 
     SDL_WindowFlags flags = win->resizable ? (SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY) : 0;
+#ifdef SDL_PLATFORM_IOS
+    flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    /* A fixed layout takes its orientation from its aspect ratio. Set the
+     * hint because SDL forgets the requested size after the first resize. */
+    if (!win->resizable && !SDL_GetHint(SDL_HINT_ORIENTATIONS)) {
+        SDL_SetHint(SDL_HINT_ORIENTATIONS, width > height ? "LandscapeLeft LandscapeRight" : "Portrait");
+    }
+#endif
 #ifdef __EMSCRIPTEN__
     /* Ask for WebGL up front. SDL loses the canvas size if the renderer
      * has to recreate the window. */
@@ -52,11 +104,11 @@ bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, i
     }
 
     if (win->resizable) {
-        int w, h;
-        if (SDL_GetRenderOutputSize(win->renderer, &w, &h) && w > 0 && h > 0) {
-            if ((uint64_t)w * h > UINT32_MAX / sizeof(uint32_t)) return false;
-            width = w;
-            height = h;
+        SDL_Rect area;
+        if (drawable_area(win, &area)) {
+            if ((uint64_t)area.w * area.h > UINT32_MAX / sizeof(uint32_t)) return false;
+            width = area.w;
+            height = area.h;
         }
     }
     win->texture = SDL_CreateTexture(win->renderer, SDL_PIXELFORMAT_XRGB8888,
@@ -78,6 +130,9 @@ bool lsaf_sdl_display_create(lsaf_window_t *win, const char *title, int width, i
         return false;
     }
     lv_display_set_flush_cb(win->display, flush);
+#ifdef SDL_PLATFORM_IOS
+    fit_safe_area(win);
+#endif
     return true;
 }
 
@@ -97,14 +152,25 @@ static void update_density(lsaf_window_t *win)
 
 void lsaf_sdl_display_resize(lsaf_window_t *win)
 {
-    int width, height;
-    if (!SDL_GetRenderOutputSize(win->renderer, &width, &height)) return;
-    if (width <= 0 || height <= 0 || (uint64_t)width * height > UINT32_MAX / sizeof(uint32_t)) return;
-
     lv_display_t *display = win->display;
+#ifdef SDL_PLATFORM_IOS
+    if (!win->resizable) {
+        fit_safe_area(win);
+        lv_obj_invalidate(lv_display_get_screen_active(display));
+        return;
+    }
+#endif
+    SDL_Rect area;
+    if (!drawable_area(win, &area)) return;
+    int width = area.w, height = area.h;
+    if ((uint64_t)width * height > UINT32_MAX / sizeof(uint32_t)) return;
+
     if (width == lv_display_get_horizontal_resolution(display) &&
         height == lv_display_get_vertical_resolution(display)) {
         update_density(win);
+#ifdef SDL_PLATFORM_IOS
+        fit_safe_area(win);
+#endif
         lv_obj_invalidate(lv_display_get_screen_active(display));
         return;
     }
@@ -135,20 +201,28 @@ void lsaf_sdl_display_resize(lsaf_window_t *win)
     lsaf_context_t previous = lsaf_enter_window(win);
     update_density(win);
     lv_display_set_resolution(display, width, height);
+#ifdef SDL_PLATFORM_IOS
+    fit_safe_area(win);
+#endif
     lsaf_leave_window(win, previous);
 }
 
 bool lsaf_window_set_resizable(lsaf_window_t *win, bool enabled)
 {
     if (!win || win->closing) return false;
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(SDL_PLATFORM_IOS)
     if (!SDL_SetWindowResizable(win->window, enabled)) return false;
 #endif
+#ifdef SDL_PLATFORM_IOS
+    win->resizable = enabled;
+    lsaf_sdl_display_resize(win);
+#else
     if (!SDL_SetRenderLogicalPresentation(win->renderer,
             lv_display_get_horizontal_resolution(win->display),
             lv_display_get_vertical_resolution(win->display),
             enabled ? SDL_LOGICAL_PRESENTATION_DISABLED : SDL_LOGICAL_PRESENTATION_LETTERBOX)) return false;
     win->resizable = enabled;
     if (enabled) lsaf_sdl_display_resize(win);
+#endif
     return true;
 }

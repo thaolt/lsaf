@@ -3,9 +3,11 @@ PROJECTS := samples/button samples/widget samples/login samples/multi_window sam
 ANDROID_PROJECTS := samples/login samples/calculator samples/font samples/textedit
 # The browser backend has one window.
 WEB_PROJECTS := $(filter-out samples/multi_window,$(PROJECTS))
+# iOS has one window too.
+IOS_PROJECTS := $(filter-out samples/multi_window,$(PROJECTS))
 include mk/lsaf.mk
 
-ifeq ($(filter android web,$(PLATFORM)),)
+ifeq ($(filter android web ios,$(PLATFORM)),)
 UCD ?= /usr/share/unicode/ucd
 .PHONY: test-textedit test-graphemes
 test-graphemes: $(BUILD)/test-graphemes$(EXE) $(RUNTIME)

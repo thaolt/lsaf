@@ -23,6 +23,7 @@ static SDL_WindowID event_window_id(const SDL_Event *event)
         case SDL_EVENT_WINDOW_RESIZED:
         case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+        case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
         case SDL_EVENT_WINDOW_EXPOSED:
         case SDL_EVENT_WINDOW_RESTORED:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -46,9 +47,16 @@ static void dispatch(SDL_Event *event)
         lsaf_window_destroy(win);
         return;
     }
-    if (win->resizable && (event->type == SDL_EVENT_WINDOW_RESIZED ||
+#ifdef SDL_PLATFORM_IOS
+    /* Fixed layouts also move with the safe area. */
+    bool follows_output = true;
+#else
+    bool follows_output = win->resizable;
+#endif
+    if (follows_output && (event->type == SDL_EVENT_WINDOW_RESIZED ||
                            event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
                            event->type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED ||
+                           event->type == SDL_EVENT_WINDOW_SAFE_AREA_CHANGED ||
                            event->type == SDL_EVENT_WINDOW_RESTORED)) {
         lsaf_sdl_display_resize(win);
         return;

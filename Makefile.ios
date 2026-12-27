@@ -1,0 +1,2 @@
+PLATFORM := ios
+include Makefile

@@ -1,6 +1,6 @@
 # LSAF · Little Simple Application Framework
 
-LSAF is a small C framework for building desktop and Android applications with LVGL widgets
+LSAF is a small C framework for building desktop, Android and iOS applications with LVGL widgets
 and SDL3 windows. You create widgets with the LVGL API. LSAF opens windows,
 routes mouse and keyboard input, runs LVGL timers, and presents each frame.
 
@@ -14,7 +14,7 @@ git submodule update --init --recursive
 
 Desktop builds compile LVGL from `lvgl/src` and use `pkg-config` to find the
 installed SDL3 development package for the target platform. The `SDL/`
-submodule supplies SDL3 and its Java sources for Android builds.
+submodule supplies SDL3 for Android and iOS builds and the Android Java sources.
 
 ### Linux
 
@@ -78,6 +78,49 @@ make -f Makefile.macos -j8 run-calculator_sample
 
 The macOS build writes to `build/macos/`. Use `gmake` if that is the name
 of GNU Make on your system.
+
+### iOS from macOS
+
+All samples except multi_window build as separate apps for iOS 15.0 or later.
+Install Xcode with an iOS simulator runtime. SDL3 is built from the pinned
+submodule, so Homebrew packages and the Metal Toolchain component are not needed.
+
+```sh
+xcrun simctl list devices available
+xcrun simctl boot "iPhone 17"       # any listed device
+open -a Simulator
+make -f Makefile.ios -j8
+make -f Makefile.ios -j8 run-calculator_sample
+```
+
+Run targets use the booted simulator. Set `IOS_DEVICE` to a device UDID if
+several are booted. Apps are written to `build/ios/iphonesimulator/`. The
+bundle ID is `APP_ID` with underscores replaced by hyphens.
+
+For a physical device, enable Developer Mode on it and provide a signing
+identity and a development provisioning profile that covers the bundle ID
+and the device. Free and paid Apple developer teams both issue them.
+
+```sh
+security find-identity -v -p codesigning
+xcrun devicectl list devices
+make -f Makefile.ios -j8 run-login_sample IOS_SDK=iphoneos \
+    IOS_IDENTITY="Apple Development: Your Name (TEAMID)" \
+    IOS_PROFILE=path/to/profile.mobileprovision IOS_DEVICE=device-udid
+```
+
+Without `IOS_IDENTITY`, a device build is signed ad hoc. It checks that the
+code compiles and links, but cannot be installed. After changing the identity
+or profile, run `make -f Makefile.ios clean` or remove the `.app` directory.
+
+- Windows fill the screen and only one can be open. Layouts stay inside the
+  safe area, clear of the status bar, notch and home indicator.
+- `lsaf_init` scales a fixed layout to fit and picks portrait or landscape
+  from its aspect ratio. `lsaf_init_resizable` follows device rotation.
+- LSAF supplies the UIKit entry point. Keep `int main(int argc, char **argv)`,
+  include `lsaf.h` in that file and do not include `SDL3/SDL_main.h` yourself.
+- Put per-app iOS compiler flags in `APP_IOS_CFLAGS`.
+- The build creates no app icon or archive for App Store submission.
 
 ## Web (WebAssembly)
 
@@ -150,9 +193,13 @@ at `vendor/lsaf` in the app. You can also pass `LSAF_DIR` on the command line.
 | `make -j8 android` | Build a debug APK in `build/android/` |
 | `make -j8 android-run` | Build, install and launch the app via ADB |
 | `make -j8 PLATFORM=android clean` | Clean Android outputs and keep the signing key |
+| `make -j8 ios` | Build a simulator app in `build/ios/iphonesimulator/` |
+| `make -j8 ios-run` | Build, install and launch on the booted simulator |
+| `make PLATFORM=ios clean` | Clean iOS outputs |
 
 Use a separate Make invocation for each platform. The shared entry point
-is [mk/lsaf.mk](mk/lsaf.mk). Android packaging uses [platform/android](platform/android).
+is [mk/lsaf.mk](mk/lsaf.mk). Packaging files live in [platform/android](platform/android)
+and [platform/ios](platform/ios).
 The root Makefiles keep the original sample target names and output paths.
 
 ## Explore the samples
@@ -345,7 +392,7 @@ the field to scroll.
 
 Ordinary textareas get a **Cut, Copy, Paste, Select all** menu automatically.
 Right-click on desktop to keep the selection or place the caret when
-nothing is selected. On Android, long-press a word to select it and open
+nothing is selected. On Android and iOS, long-press a word to select it and open
 the toolbar. Tap to focus a field and place the caret. A swipe can scroll
 without focusing a field, opening the keyboard or selecting text, even if
 it crosses another field. Move either blue handle to adjust the range. The toolbar hides while dragging and returns on release.

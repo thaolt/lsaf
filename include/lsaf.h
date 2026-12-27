@@ -3,15 +3,24 @@
 
 #include <lvgl/lvgl.h>
 
-#ifdef __ANDROID__
-/* SDLActivity loads the application's main function as SDL_main. */
+#include <SDL3/SDL_platform_defines.h>
+
+#ifdef SDL_PLATFORM_IOS
+/* LSAF provides the UIKit entry point, so only rename main to SDL_main. */
+#ifndef SDL_MAIN_NOIMPL
+#define SDL_MAIN_NOIMPL
+#endif
+#endif
+
+#if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
+/* SDL's platform entry point calls the application's main function as SDL_main. */
 #include <SDL3/SDL_main.h>
 #endif
 
 typedef struct lsaf_window lsaf_window_t;
 
 bool lsaf_init(const char *title, int width, int height);
-/* Native-pixel rendering. Android follows user orientation from launch.
+/* Native-pixel rendering. Android and iOS follow user orientation from launch.
  * Use lv_dpx(n) for positive sizes on the current display, including font
  * sizes. Percentages and LV_SIZE_CONTENT already adapt to the display. */
 bool lsaf_init_resizable(const char *title, int width, int height);

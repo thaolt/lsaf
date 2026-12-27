@@ -108,7 +108,7 @@ static void update_input_area(SDL_Window *window)
         .w = 1,
         .h = LV_MAX(1, (int64_t)line_height * height / display_height),
     };
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
     SDL_Renderer *renderer = SDL_GetRenderer(window);
     float x, y, bottom;
     if (!SDL_RenderCoordinatesToWindow(renderer, pos.x, pos.y, &x, &y) ||
@@ -274,7 +274,7 @@ void lsaf_sdl_ime_sync(SDL_Window *window, lv_obj_t *textarea)
 
 void lsaf_sdl_ime_tap(lv_obj_t *field)
 {
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
     if (field && field == active_field && active_window && !SDL_ScreenKeyboardShown(active_window))
         start_text_input(active_window);
 #else
