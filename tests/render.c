@@ -1,11 +1,22 @@
 /* Draws each scene with the SDL3 draw unit and checks the draw statistics: no
  * failures, the expected caches and atlas reuse, and the software fallbacks. */
 #include "../src/sdl_driver.h"
+#include "golden.h"
 #include <stdio.h>
 #include <stdlib.h>
 
 #define WIDTH 640
 #define HEIGHT 480
+
+static SDL_Surface *frame;
+static const char *golden_output;
+static bool update_golden, software;
+
+static uint32_t pixel(int x, int y)
+{
+    const uint8_t *row = (const uint8_t *)frame->pixels + y * frame->pitch;
+    return ((const uint32_t *)row)[x] & 0xffffff;
+}
 
 static uint32_t argb[64 * 64];
 static uint16_t rgb565[64 * 64];
@@ -363,6 +374,15 @@ static void capture(lv_display_t *display)
     lv_refr_now(display);
     lv_draw_buf_mapping_t map;
     if (lv_draw_buf_map(lv_display_get_buf_active(display), NULL, LV_DRAW_BUF_ACCESS_READ, &map) != LV_RESULT_OK) exit(1);
+    int w = lv_display_get_horizontal_resolution(display);
+    int h = lv_display_get_vertical_resolution(display);
+    if (!frame || frame->w != w || frame->h != h) {
+        SDL_DestroySurface(frame);
+        frame = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_XRGB8888);
+        if (!frame) exit(1);
+    }
+    for (int y = 0; y < h; y++)
+        SDL_memcpy((uint8_t *)frame->pixels + y * frame->pitch, map.data + y * map.stride, w * 4);
     lv_draw_buf_unmap(&map);
 }
 
@@ -437,6 +457,15 @@ static bool check_resources(lsaf_window_t *win, const char *name, int misses, bo
     render(win->display, scene_resources);
     const lv_draw_sdl3_stats_t *stats = lv_draw_sdl3_get_stats(win->display);
     bool match = check(name, stats);
+    /* Check actual content as well as eviction counts, including the tinted copy. */
+    uint32_t source = ((const uint32_t *)photo.data)[1] & 0xffffff;
+    bool bright_tint = (pixel(91, 10) >> 16) > 80;
+    bool light_glyph = (pixel(20, 145) >> 16) > 128;
+    if (pixel(11, 10) != source || bright_tint != (source == 0xffffff) || light_glyph != (wide[0][0] == 64)) {
+        printf("%s FAIL: unexpected photo, tint or glyph pixels (%06x %06x %06x)\n",
+               name, pixel(11, 10), pixel(91, 10), pixel(20, 145));
+        return false;
+    }
     if (stats->cache_misses != (uint64_t)misses || stats->cache_hits != (uint64_t)(3 - misses) ||
         (stats->glyph_misses > 0) != cold_font) {
         printf("%s FAIL: unexpected texture or font eviction (%u misses, %u hits, %u glyph misses)\n",
@@ -492,6 +521,7 @@ static bool check_atlas(lsaf_window_t *win, const char *name)
     render(win->display, scene_text);
     const lv_draw_sdl3_stats_t *stats = lv_draw_sdl3_get_stats(win->display);
     bool match = check(name, stats);
+    if (golden_output && !update_golden && !golden_check("text", frame, golden_output, false, software)) return false;
     if (!stats->glyph_misses || !stats->glyph_hits) {
         printf("%s FAIL: expected both new and cached glyphs\n", name);
         return false;
@@ -536,6 +566,71 @@ static uint32_t unit_count(void)
     return count;
 }
 
+/* Exercise normal dispatch without waiting indefinitely for a user to quit. */
+static bool dispatch_event(lsaf_window_t *win, Uint32 type)
+{
+    SDL_Event event = {0};
+    event.type = type;
+    if (type == SDL_EVENT_RENDER_DEVICE_RESET || type == SDL_EVENT_RENDER_TARGETS_RESET)
+        event.render.windowID = win->id;
+    else
+        event.window.windowID = win->id;
+    SDL_Event quit = {.type = SDL_EVENT_QUIT};
+    if (!SDL_PushEvent(&event) || !SDL_PushEvent(&quit)) return false;
+    lsaf_run();
+    return true;
+}
+
+/* Discard the retained contents without invalidating any LVGL widgets. The
+ * event itself must trigger a new frame, including the unchanged marker. */
+static bool recovery(lsaf_window_t *win, Uint32 type, const char *name)
+{
+    SDL_Texture *texture = lv_draw_sdl3_get_texture(win->draw_buffer);
+    if (!SDL_SetRenderTarget(win->renderer, texture) ||
+        !SDL_SetRenderDrawColor(win->renderer, 0, 0, 0, 255) ||
+        !SDL_RenderClear(win->renderer) || !SDL_SetRenderTarget(win->renderer, NULL)) return false;
+    uint64_t before = win->presented_frames;
+    lv_draw_sdl3_reset_stats(win->display);
+    if (!dispatch_event(win, type)) return false;
+    capture(win->display);
+    const lv_draw_sdl3_stats_t *stats = lv_draw_sdl3_get_stats(win->display);
+    bool ok = win->presented_frames > before && pixel(8, 8) == 0x327abc &&
+              !stats->draw_failures && (type != SDL_EVENT_RENDER_DEVICE_RESET || stats->glyph_misses);
+    printf("%s %s\n", name, ok ? "ok" : "FAIL");
+    return ok;
+}
+
+static bool minimize_restore(lsaf_window_t *win)
+{
+    SDL_Window *window = win->window;
+    const char *driver = SDL_GetCurrentVideoDriver();
+    /* Wayland's xdg-shell can request minimization, but only the compositor
+     * can unminimize. Do not leave the test waiting for a user action. */
+    bool native = SDL_strcmp(driver, "wayland") != 0 && SDL_MinimizeWindow(window);
+    if (native) {
+        SDL_SyncWindow(window);
+        SDL_PumpEvents();
+        native = (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0;
+    }
+    if (native) {
+        if (!SDL_RestoreWindow(window)) {
+            printf("native restore FAIL (%s): %s\n", driver, SDL_GetError());
+            return false;
+        }
+        SDL_SyncWindow(window);
+        SDL_PumpEvents();
+        if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) {
+            printf("native restore FAIL (%s): window still minimized\n", driver);
+            return false;
+        }
+        printf("native minimize/restore ok\n");
+    } else {
+        printf("native minimize/restore unavailable (%s), simulating window events\n", driver);
+        if (!dispatch_event(win, SDL_EVENT_WINDOW_MINIMIZED)) return false;
+    }
+    return recovery(win, SDL_EVENT_WINDOW_RESTORED, "restore redraw");
+}
+
 /* Windows come and go, resize and lose their textures. */
 static bool lifecycle(void)
 {
@@ -553,30 +648,47 @@ static bool lifecycle(void)
     }
     if (unit_count() != units) return false; /* released units must be reused */
 
-    lsaf_window_t *window = lsaf_window_create("LSAF resize", 320, 240);
-    if (!window || !lsaf_window_set_resizable(window, true)) return false;
-    lv_display_t *display = lsaf_window_get_display(window);
+    /* Offscreen can resize programmatically but cannot change the resizable flag. */
+    bool offscreen = !SDL_strcmp(SDL_GetCurrentVideoDriver(), "offscreen");
+    lsaf_window_t *window = lsaf_window_create_internal("LSAF resize", 320, 240, offscreen);
+    if (!window) return false;
+    bool ok = offscreen || lsaf_window_set_resizable(window, true);
+    lv_display_t *display = window->display;
     scene_images(lv_screen_active());
-    for (int i = 0; i < 20; i++) {
-        SDL_SetWindowSize(window->window, 320 + i * 40, 240 + i * 20);
+    box(lv_screen_active(), 2, 2, 13, 13, lv_color_hex(0x327abc));
+    text(lv_screen_active(), 22, 2, 16, "Reset");
+    int initial_width = lv_display_get_horizontal_resolution(display);
+    for (int i = 1; ok && i <= 20; i++) {
+        int w, h;
+        if (!SDL_SetWindowSize(window->window, 320 + i * 36, 240 + i * 20)) {
+            ok = false;
+            break;
+        }
         SDL_SyncWindow(window->window);
         lsaf_sdl_display_resize(window);
-        lv_refr_now(display);
+        capture(display);
+        ok = SDL_GetRenderOutputSize(window->renderer, &w, &h) && frame->w == w && frame->h == h &&
+             pixel(8, 8) == 0x327abc && !lv_draw_sdl3_get_stats(display)->draw_failures;
     }
-    lsaf_sdl_display_reset(window);
-    lv_obj_invalidate(lv_screen_active());
-    lv_refr_now(display);
-    const lv_draw_sdl3_stats_t *stats = lv_draw_sdl3_get_stats(display);
-    bool ok = stats && lv_display_get_horizontal_resolution(display) >= 320;
-    lv_draw_sdl3_print_stats(display, 1);
+    if (!ok || frame->w == initial_width) {
+        printf("resize FAIL: %s\n", SDL_GetError());
+        ok = false;
+    } else {
+        ok = minimize_restore(window);
+        ok &= recovery(window, SDL_EVENT_RENDER_TARGETS_RESET, "target reset");
+        ok &= recovery(window, SDL_EVENT_RENDER_DEVICE_RESET, "device reset");
+    }
     lsaf_window_destroy(window);
     lsaf_window_reap();
     lsaf_window_make_current(main_window);
     return ok;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc == 3 && !SDL_strcmp(argv[1], "--golden")) golden_output = argv[2];
+    else if (argc == 2 && !SDL_strcmp(argv[1], "--update-golden")) update_golden = true;
+    else if (argc != 1) return 2;
     for (int y = 0; y < 64; y++) {
         for (int x = 0; x < 64; x++) {
             int i = y * 64 + x;
@@ -587,6 +699,7 @@ int main(void)
         }
     }
     if (!lsaf_init("LSAF render test", WIDTH, HEIGHT)) return 1;
+    software = !SDL_strcmp(SDL_GetRendererName(lsaf_window_get_main()->renderer), "software");
     lv_display_t *accelerated = lv_display_get_default();
 
     static const struct {
@@ -606,9 +719,23 @@ int main(void)
 
         const lv_draw_sdl3_stats_t *stats = lv_draw_sdl3_get_stats(accelerated);
         failures += !check(scenes[s].name, stats);
+        if (golden_output || update_golden)
+            failures += !golden_check(scenes[s].name, frame, golden_output, update_golden, software);
+        if (scenes[s].draw == scene_reload && pixel(41, 20) != (revision == 1 ? 0xc06020 : 0x2060c0)) {
+            printf("%s FAIL: stale mutable image\n", scenes[s].name);
+            failures++;
+        }
         /* capture() itself reads the display once. */
         if (scenes[s].draw == scene_letters && (stats->readbacks != 1 || !stats->glyph_hits)) {
             printf("letters FAIL: expected atlas reuse without renderer readbacks\n");
+            failures++;
+        }
+        /* Direct L8, translucent image glyph and oversized clipped glyph.
+         * Check contrasting interiors even when running without PNG files. */
+        if (scenes[s].draw == scene_fallback &&
+            (pixel(20, 250) != 0x141414 || pixel(340, 35) == pixel(348, 35) ||
+             pixel(80, 170) == pixel(80, 135) || pixel(80, 170) != pixel(300, 170))) {
+            printf("fallback FAIL: missing or incorrectly blended software pixels\n");
             failures++;
         }
         if (scenes[s].draw == scene_fallback &&
@@ -623,12 +750,15 @@ int main(void)
         lv_draw_sdl3_reset_stats(accelerated);
         capture(accelerated);
         failures += !check(name, lv_draw_sdl3_get_stats(accelerated));
+        if (golden_output || update_golden)
+            failures += !golden_check(name, frame, golden_output, update_golden, software);
     }
     failures += resource_lifetime();
     failures += atlas_lifetime();
     bool alive = lifecycle();
     printf("lifecycle %s\n", alive ? "ok" : "FAIL");
     failures += !alive;
+    SDL_DestroySurface(frame);
     lsaf_deinit();
     return failures != 0;
 }

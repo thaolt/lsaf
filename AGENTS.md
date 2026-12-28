@@ -159,8 +159,10 @@ For IME changes, distinguish synthetic events from tests with a native input
 method. Report what ran and any platforms or behaviors left unverified.
 
 For drawing changes, run `make -j8 test-render` (add `-f Makefile.macos` on
-macOS). It checks draw statistics, caches and atlas reuse, but no pixels, because
-no CPU reference is kept. `bench-render` runs the same SDL3 path. On macOS `test-textedit` and
+macOS). It checks draw statistics, cache behavior, fallback pixels and window
+lifecycle. With SDL 3.4 or newer, also run `make -j8 test-render-golden` for
+full and partial frame comparisons. See `docs/sdl3-renderer.md` before updating
+references. `bench-render` runs the same SDL3 path. On macOS `test-textedit` and
 `test-sidebar` cannot start, because SDL's offscreen driver needs OpenGL there.
 
 ## Linux sanitizers

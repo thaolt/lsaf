@@ -25,8 +25,17 @@ $(BUILD)/test-sidebar$(EXE): tests/sidebar.c
 .PHONY: test-render
 test-render: $(BUILD)/test-render$(EXE) $(RUNTIME)
 	$(RUNNER) $<
-$(BUILD)/test-render$(EXE): tests/render.c $(OBJECTS) $(FONT_OBJECT) $(CONFIG)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) tests/render.c $(OBJECTS) $(FONT_OBJECT) $(LDLIBS) -o $@
+.PHONY: test-render-golden update-golden
+test-render-golden: $(BUILD)/test-render$(EXE) $(RUNTIME)
+	@mkdir -p $(BUILD)/render-diffs
+	$(RUNNER) $< --golden $(BUILD)/render-diffs
+
+update-golden: $(BUILD)/test-render$(EXE) $(RUNTIME)
+	@mkdir -p tests/golden/software
+	$(RUNNER) $< --update-golden
+
+$(BUILD)/test-render$(EXE): tests/render.c tests/golden.c tests/golden.h $(OBJECTS) $(FONT_OBJECT) $(CONFIG)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) tests/render.c tests/golden.c $(OBJECTS) $(FONT_OBJECT) $(LDLIBS) -o $@
 
 .PHONY: bench-render
 bench-render: $(BUILD)/bench-render$(EXE) $(RUNTIME)

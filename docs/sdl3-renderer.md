@@ -160,17 +160,56 @@ pointer input with this backend.
 
 ## Tests
 
-`test-render` draws each scene and then moves some widgets to check the partial
-redraw. The fallback scene mixes ordinary text, an oversized glyph, a grayscale
-image glyph and clipped coverage. The test also exercises cache drops, simulated
-device resets, atlas reuse and draw unit reuse. It fails on draw errors and on
-unexpected cache or atlas behavior. It does not compare pixels, because no CPU
-reference is kept.
+Run from the repository root. Add `-f Makefile.macos` on macOS or
+`-f Makefile.win32` for Wine.
 
 ```sh
-make -f Makefile.macos -j8 test-render
-SDL_RENDER_DRIVER=software ./build/macos/test-render
-SDL_RENDER_DRIVER=opengl ./build/macos/test-render
+make -j8 test-render
+make -j8 test-render-golden
+SDL_VIDEO_DRIVER=offscreen SDL_RENDER_DRIVER=software make -j8 test-render-golden
+```
+
+Both targets check draw statistics and sample pixels from the SDL3 draw
+buffer. They exercise same-address image changes, tinted textures, glyph
+invalidation, cross-window cache isolation, atlas and draw unit reuse, and
+fallback rendering for grayscale images, image glyphs and oversized glyphs.
+
+The lifecycle test repeatedly creates and destroys windows, resizes a window
+20 times and checks output dimensions and retained content. Offscreen windows
+start resizable because the driver cannot toggle that flag. The test requests
+native minimize and restore and reports when it must simulate the events.
+On Wayland it simulates both events because xdg-shell provides no request
+to unminimize a window. Restoring from the taskbar needs a manual check.
+It clears the retained texture before dispatching restore, target reset and
+device reset events through LSAF. Each must present a new frame with the
+marker visible. Device reset must also rebuild glyphs.
+
+### Golden images
+
+`test-render-golden` additionally checks 11 full scenes and their partial
+redraws (filenames ending in `+`) against reviewed PNGs in `tests/golden/`.
+It compares the text scene again after atlas teardown, reset and window
+reuse. This target requires SDL 3.4 or later for PNG support. No external
+image library or CPU reference renderer is needed.
+
+RGB differences up to 8 per channel are tolerated. Larger deviations fail
+the test, except for up to 0.35% of pixels in images and 0.15% in widgets,
+layers and custom drawing. These scenes contain transformed or antialiased
+edges. SDL's software renderer uses separate references for widgets, images
+and layers. The other scenes share the OpenGL references.
+
+On mismatch, inspect `*-expected.png`, `*-actual.png` and
+`*-difference.png` under the platform build directory's `render-diffs/`.
+Red pixels indicate differences beyond the channel tolerance. Missing or
+invalid references fail the check and produce the actual image.
+
+Only regenerate after an intentional rendering change. Review both full and
+partial images before committing. The software command updates only the six
+software-specific PNGs. These commands reproduce the Linux reference setup.
+
+```sh
+SDL_VIDEO_DRIVER=offscreen SDL_RENDER_DRIVER=opengl make -j8 update-golden
+SDL_VIDEO_DRIVER=offscreen SDL_RENDER_DRIVER=software make -j8 update-golden
 ```
 
 ## Diagnostics
