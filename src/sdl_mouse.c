@@ -93,6 +93,10 @@ static void confirm_click(lv_event_t *event)
 static void long_press(lv_event_t *event)
 {
     lsaf_window_t *win = lv_event_get_user_data(event);
+    if (!win->click_pending) {
+        lv_indev_stop_processing(win->mouse);
+        return;
+    }
     if (!win->drag.touch || !win->drag.tap_pending || win->menu || win->closing) return;
     lv_obj_t *field = lv_event_get_param(event);
     if (!field || field != win->drag.field || !win->drag.cursor_click) return;
@@ -130,6 +134,7 @@ bool lsaf_sdl_mouse_create(lsaf_window_t *win)
     lv_indev_add_event_cb(win->mouse, begin_selection, LV_EVENT_PRESSED, win);
     lv_indev_add_event_cb(win->mouse, confirm_click, LV_EVENT_CLICKED, win);
     lv_indev_add_event_cb(win->mouse, long_press, LV_EVENT_LONG_PRESSED, win);
+    lv_indev_add_event_cb(win->mouse, long_press, LV_EVENT_LONG_PRESSED_REPEAT, win);
     lv_timer_set_cb(lv_indev_get_read_timer(win->mouse), poll_mouse);
     return true;
 }
@@ -169,6 +174,7 @@ static void wheel(lsaf_window_t *win, const SDL_MouseWheelEvent *event)
 
 void lsaf_sdl_mouse_process_event(lsaf_window_t *win, const SDL_Event *event)
 {
+    bool was_pressed = win->mouse_state == LV_INDEV_STATE_PRESSED;
     switch (event->type) {
         case SDL_EVENT_MOUSE_WHEEL:
             wheel(win, &event->wheel);
@@ -217,6 +223,9 @@ void lsaf_sdl_mouse_process_event(lsaf_window_t *win, const SDL_Event *event)
                 win->drag.clicks = event->button.clicks;
                 win->drag.shift = SDL_GetModState() & SDL_KMOD_SHIFT;
                 win->drag.touch = event->button.which == SDL_TOUCH_MOUSEID;
+                win->press_origin = point;
+                win->click_tolerance = lsaf_window_dp(win, win->drag.touch ? 10 : 4);
+                win->click_pending = true;
             }
             win->mouse_position.x = (int32_t)event->button.x;
             win->mouse_position.y = (int32_t)event->button.y;
@@ -227,22 +236,32 @@ void lsaf_sdl_mouse_process_event(lsaf_window_t *win, const SDL_Event *event)
             return;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             lsaf_menu_close(win);
-            win->drag.tap_pending = false;
+            win->click_pending = false;
             win->mouse_state = LV_INDEV_STATE_RELEASED;
             break;
         default:
             return;
     }
-    /* Cancel before LVGL can deliver LONG_PRESSED on this motion. Once
-     * canceled, returning to the original point cannot revive the tap. */
-    text_drag_t *drag = &win->drag;
-    if (drag->field && drag->tap_pending) {
-        int32_t dx = win->mouse_position.x - drag->origin.x;
-        int32_t dy = win->mouse_position.y - drag->origin.y;
-        int32_t tolerance = lsaf_window_dp(win, drag->touch ? 10 : 4);
-        if (dx * dx + dy * dy > tolerance * tolerance) drag->tap_pending = false;
+    /* Track the entire path, including the final button-up position. A
+     * swipe stays canceled even if the pointer returns to its origin. */
+    if (win->click_pending) {
+        int64_t dx = win->mouse_position.x - win->press_origin.x;
+        int64_t dy = win->mouse_position.y - win->press_origin.y;
+        int64_t limit = win->click_tolerance;
+        if (dx * dx + dy * dy > limit * limit) win->click_pending = false;
+    }
+    if (!win->click_pending) {
+        win->drag.tap_pending = false;
+        /* Keep sending motion to drag controls. At release, ask LVGL for
+         * PRESS_LOST instead of a click unless it owns an active scroll. */
+        if (was_pressed && win->mouse_state == LV_INDEV_STATE_RELEASED &&
+            !lv_indev_get_scroll_obj(win->mouse))
+            lv_indev_wait_release(win->mouse);
     }
     read_pointer(win);
     lsaf_textedit_drag(win);
-    if (win->mouse_state == LV_INDEV_STATE_RELEASED) drag->tap_pending = false;
+    if (win->mouse_state == LV_INDEV_STATE_RELEASED) {
+        win->click_pending = false;
+        win->drag.tap_pending = false;
+    }
 }

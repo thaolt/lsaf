@@ -19,6 +19,9 @@ struct lsaf_window {
     lv_obj_t *date_popup;
     float wheel_x, wheel_y;
     lv_point_t mouse_position;
+    lv_point_t press_origin;
+    int click_tolerance;
+    bool click_pending;
     lv_indev_state_t mouse_state;
     text_drag_t drag;
     lv_obj_t *menu;
