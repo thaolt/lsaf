@@ -14,6 +14,12 @@ static bool area_valid;
 static SDL_Window *active_window;
 #ifdef __ANDROID__
 static bool waiting_for_keyboard_hide;
+/* SDL's Android editor receives the input rectangle only when it opens.
+ * Keep LsafActivity informed as the LVGL caret and preedit move. */
+#define LSAF_CARET_BOTTOM 0x8001
+#define LSAF_FIELD_TOP 0x8002
+#define LSAF_FIELD_BOTTOM 0x8003
+static int last_field_top, last_field_bottom;
 #endif
 
 static void clear_preedit(void)
@@ -118,8 +124,35 @@ static void update_input_area(SDL_Window *window)
     area.h = LV_MAX(1, (int)(bottom - y));
 #endif
     area.h = LV_MIN(area.h, height - area.y);
-    if (area_valid && SDL_RectsEqual(&last_area, &area)) return;
+    bool unchanged = area_valid && SDL_RectsEqual(&last_area, &area);
+#ifdef __ANDROID__
+    /* A layout change can move the field edges without moving the caret. */
+    lv_area_t bounds;
+    lv_obj_get_coords(active_field, &bounds);
+    float field_top, field_bottom;
+    if (!SDL_RenderCoordinatesToWindow(renderer, 0, bounds.y1, NULL, &field_top) ||
+        !SDL_RenderCoordinatesToWindow(renderer, 0, bounds.y2 + 1, NULL, &field_bottom)) return;
+    int top_px = (int)SDL_floorf(field_top);
+    int bottom_px = (int)SDL_ceilf(field_bottom);
+    bool resized = !area_valid || top_px != last_field_top || bottom_px != last_field_bottom;
+    if (resized) unchanged = false;
+#endif
+    if (unchanged) return;
     if (SDL_SetTextInputArea(window, &area, 0)) {
+#ifdef __ANDROID__
+        /* Queue both edges first. CARET_BOTTOM applies the complete geometry. */
+        if (resized) {
+            if (!SDL_SendAndroidMessage(LSAF_FIELD_TOP, top_px) ||
+                !SDL_SendAndroidMessage(LSAF_FIELD_BOTTOM, bottom_px)) return;
+            last_field_top = top_px;
+            last_field_bottom = bottom_px;
+        }
+        if ((resized || area.y + area.h != last_area.y + last_area.h) &&
+            !SDL_SendAndroidMessage(LSAF_CARET_BOTTOM, area.y + area.h)) {
+            area_valid = false;
+            return;
+        }
+#endif
         last_area = area;
         area_valid = true;
 #ifdef __EMSCRIPTEN__
@@ -213,6 +246,9 @@ static void stop_text_input(void)
         lsaf_web_text_input(NULL, false);
 #endif
     }
+#ifdef __ANDROID__
+    if (active_window && area_valid) SDL_SendAndroidMessage(LSAF_CARET_BOTTOM, 0);
+#endif
     if (active_window && area_valid) SDL_SetTextInputArea(active_window, NULL, 0);
     active_field = NULL;
     active_window = NULL;
