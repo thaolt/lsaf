@@ -8,9 +8,13 @@ tools, network access, installed fonts or external font rasterizer.
 | --- | --- |
 | NotoSans-Regular.ttf | Noto Sans 2.015, Fedora google-noto, [Noto Latin, Greek and Cyrillic](https://github.com/notofonts/latin-greek-cyrillic) |
 | NotoSansMono-Regular.ttf | Noto Sans Mono 2.014 from the same project and package collection |
+| NotoEmoji-Regular.ttf | [Noto Emoji](https://github.com/googlefonts/noto-emoji) 3.006, unmodified static Regular from Fedora google-noto-emoji-fonts |
 | Phosphor.ttf | [Phosphor Regular 2.1.2](https://www.npmjs.com/package/@phosphor-icons/web/v/2.1.2), src/regular/Phosphor.ttf |
 
-The Noto fonts are distributed under the [SIL Open Font License 1.1](OFL.txt).
+Noto Sans and Mono use the [SIL Open Font License 1.1](OFL.txt).
+Noto Emoji has its [own OFL notice](NotoEmoji-OFL.txt). Its SHA-256 is
+`24aaa2a20c9c06ffe9bf04284bfd1f14376a329d10122f902abe2770817eb504`.
+The build omits the emoji font and its notice when `EMOJI=none` is set.
 Keep this notice and the license with redistributed fonts. The framework
 embeds the copyright and license text alongside the font data.
 

@@ -17,7 +17,7 @@ LOCAL_CFLAGS := $(LOCAL_EXPORT_CFLAGS)
 LOCAL_SHARED_LIBRARIES := SDL3
 # ndk-build does not track flag changes or the assembler's embedded files.
 $(addprefix $(TARGET_OBJS)/lsaf/,$(patsubst %.c,%.o,$(filter %.c,$(LOCAL_SRC_FILES)))): $(LSAF_ROOT)/mk/fonts.mk
-$(TARGET_OBJS)/lsaf/src/font_data.o: $(LSAF_FONT_FILES)
+$(TARGET_OBJS)/lsaf/src/font_data.o: $(LSAF_FONT_FILES) $(FONT_MODE)
 include $(BUILD_STATIC_LIBRARY)
 
 define app_module

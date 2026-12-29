@@ -126,7 +126,10 @@ int main(int argc, char **argv)
     field(form, 0, "Select a word and replace it.");
     field(form, 1, "Xin chào thế giới! Cà phê sữa đá.");
     field(form, 2, "");
-    field(form, 3, "Drag across multiple lines.\nTiếng Việt có dấu.\nTry copying into another app.");
+    lv_font_glyph_dsc_t emoji;
+    field(form, 3, lv_font_get_glyph_dsc(lsaf_get_default_font(), &emoji, 0x1f600, 0)
+        ? "Drag across multiple lines.\nTiếng Việt có dấu. 😀 🍎 🚀\nTry copying into another app."
+        : "Drag across multiple lines.\nTiếng Việt có dấu.\nTry copying into another app.");
 
     lv_obj_t *tools = row(form);
     lv_obj_set_style_margin_top(tools, lv_dpx(10), 0);

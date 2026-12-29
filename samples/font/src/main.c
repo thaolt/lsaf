@@ -54,6 +54,10 @@ int main(int argc, char **argv)
     label(24, 478, LV_SYMBOL_HOME "   " LV_SYMBOL_SETTINGS "   " LV_SYMBOL_OK
           "   " LV_SYMBOL_WIFI "   " LV_SYMBOL_TRASH "   LVGL symbols", NULL, ink);
 
+    lv_font_glyph_dsc_t emoji;
+    if (lv_font_get_glyph_dsc(heading, &emoji, 0x1f600, 0))
+        label(24, 497, "😀  😂  🐱  🍎  🌍  🚀", lsaf_font(LSAF_FONT_SANS, 21), accent);
+
     lv_obj_t *button = lv_button_create(lv_screen_active());
     lv_obj_set_size(button, 352, 48);
     lv_obj_set_pos(button, 24, 526);

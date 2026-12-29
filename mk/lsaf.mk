@@ -84,6 +84,19 @@ windows android web ios: all
 android-run web-run ios-run: run
 
 include $(LSAF_ROOT)/mk/$(PLATFORM).mk
+# Only the embedded font object needs rebuilding when the selection changes.
+EMOJI ?= mono
+ifneq ($(EMOJI),mono)
+ifneq ($(EMOJI),none)
+$(error Expected EMOJI=mono or EMOJI=none)
+endif
+endif
+FONT_MODE := $(if $(filter android,$(PLATFORM)),$(OUT),$(BUILD))/emoji.mode
+.PHONY: check-emoji-mode
+$(FONT_MODE): check-emoji-mode
+	@mkdir -p $(@D)
+	@echo "$(EMOJI)" | cmp -s - $@ || echo "$(EMOJI)" > $@
+
 CPPFLAGS += -DLV_USE_DRAW_COUNTERS=1 -I$(LSAF_ROOT)/lvgl
 ifneq ($(PLATFORM),android)
 include $(LSAF_ROOT)/mk/common.mk

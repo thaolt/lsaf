@@ -29,7 +29,7 @@ $(BUILD)/test-android-ime$(EXE): tests/android_ime.c src/sdl_ime.c $(OBJECTS) $(
 
 .PHONY: test-icons
 test-icons: $(BUILD)/test-icons$(EXE) $(RUNTIME)
-	$(RUNNER) $<
+	$(RUNNER) $< $(EMOJI)
 $(BUILD)/test-icons$(EXE): tests/icons.c samples/icon/src/icons.inc
 
 .PHONY: test-sidebar

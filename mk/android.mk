@@ -12,10 +12,10 @@ define module_options
 $(1)_DIR="$(abspath $($(1)_DIR))" $(1)_SOURCES="$(patsubst $($(1)_DIR)/%,%,$($(1)_SOURCES))" $(1)_ANDROID_CFLAGS="$($(1)_ANDROID_CFLAGS)"
 endef
 
-native:
+native: $(OUT)/emoji.mode
 	$(NDK)/ndk-build -j8 NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=$(ANDROID_DIR)/Android.mk \
 	    NDK_APPLICATION_MK=$(ANDROID_DIR)/Application.mk NDK_OUT=$(OUT)/ndk NDK_LIBS_OUT=$(OUT)/libs \
-	    LSAF_APPS="$(APPS)" $(foreach app,$(APPS),$(call module_options,$(app)))
+	    EMOJI=$(EMOJI) FONT_MODE=$(abspath $(FONT_MODE)) LSAF_APPS="$(APPS)" $(foreach app,$(APPS),$(call module_options,$(app)))
 
 $(OUT)/classes.dex: $(wildcard $(JAVA_SRC)/*.java) $(ANDROID_DIR)/LsafActivity.java $(ANDROID_DIR)/ImeDeletion.java $(LSAF_ROOT)/mk/android.mk
 	mkdir -p $(OUT)/classes

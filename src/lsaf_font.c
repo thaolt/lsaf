@@ -1,13 +1,14 @@
 #include "sdl_driver.h"
 
 /* Read-only data and byte counts from font_data.S. */
-extern const unsigned char lsaf_sans_data[], lsaf_mono_data[], lsaf_icons_data[];
-extern const uint32_t lsaf_sans_data_size, lsaf_mono_data_size, lsaf_icons_data_size;
+extern const unsigned char lsaf_sans_data[], lsaf_mono_data[], lsaf_icons_data[], lsaf_emoji_data[];
+extern const uint32_t lsaf_sans_data_size, lsaf_mono_data_size, lsaf_icons_data_size, lsaf_emoji_data_size;
 
 typedef struct {
     lv_font_t *sans;
     lv_font_t *mono;
     lv_font_t *icons;
+    lv_font_t *emoji;
     lv_font_t symbols;
 } font_size_t;
 
@@ -128,6 +129,11 @@ const lv_font_t *lsaf_font(lsaf_font_family_t family, int pixels)
         *face = lv_tiny_ttf_create_data_ex(lsaf_mono_data, lsaf_mono_data_size, pixels,
                                            LV_FONT_KERNING_NONE, LV_TINY_TTF_CACHE_GLYPH_CNT);
     }
+    if (*face && lsaf_emoji_data_size && !size->emoji) {
+        size->emoji = lv_tiny_ttf_create_data_ex(lsaf_emoji_data, lsaf_emoji_data_size, pixels,
+                                                 LV_FONT_KERNING_NONE, LV_TINY_TTF_CACHE_GLYPH_CNT);
+        size->icons->fallback = size->emoji;
+    }
     if (*face) (*face)->fallback = &size->symbols;
     return *face;
 }
@@ -166,6 +172,7 @@ void lsaf_fonts_destroy(void)
         lv_tiny_ttf_destroy(sizes[i].sans);
         lv_tiny_ttf_destroy(sizes[i].mono);
         lv_tiny_ttf_destroy(sizes[i].icons);
+        lv_tiny_ttf_destroy(sizes[i].emoji);
         sizes[i] = (font_size_t){0};
     }
 }

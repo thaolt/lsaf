@@ -24,7 +24,7 @@ $(APP_OBJECTS): $(BUILD)/app/%.o: %.c $(CONFIG)
 	$(compile)
 
 FONT_OBJECT := $(BUILD)/framework/src/font_data.o
-$(FONT_OBJECT): $(LSAF_ROOT)/src/font_data.S $(LSAF_FONT_FILES) $(CONFIG)
+$(FONT_OBJECT): $(LSAF_ROOT)/src/font_data.S $(LSAF_FONT_FILES) $(FONT_MODE) $(CONFIG)
 	@mkdir -p $(@D)
 	$(CC) $(LSAF_FONT_ASFLAGS) -c $< -o $@
 

@@ -12,6 +12,7 @@
 /* Only ".L" labels are private. Others are data symbols needing a size. */
 #define L_sans_end .Lsans_end
 #define L_mono_end .Lmono_end
+#define L_emoji_end .Lemoji_end
 #define L_icons_end .Licons_end
 #else
 .section .rodata
@@ -67,6 +68,27 @@ NAME(lsaf_icons_data_size):
 .long L_icons_end - NAME(lsaf_icons_data)
 #ifdef __wasm__
 .size lsaf_icons_data_size, 4
+#endif
+
+.balign 4
+.globl NAME(lsaf_emoji_data)
+NAME(lsaf_emoji_data):
+#ifndef LSAF_NO_EMOJI
+.incbin STR(LSAF_FONTS/NotoEmoji-Regular.ttf)
+#endif
+L_emoji_end:
+#ifdef __wasm__
+.size lsaf_emoji_data, L_emoji_end - lsaf_emoji_data
+#endif
+.balign 4
+.globl NAME(lsaf_emoji_data_size)
+NAME(lsaf_emoji_data_size):
+.long L_emoji_end - NAME(lsaf_emoji_data)
+#ifdef __wasm__
+.size lsaf_emoji_data_size, 4
+#endif
+#ifndef LSAF_NO_EMOJI
+.incbin STR(LSAF_FONTS/NotoEmoji-OFL.txt)
 #endif
 
 .incbin STR(LSAF_FONTS/Phosphor-LICENSE.txt)
