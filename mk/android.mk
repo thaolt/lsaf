@@ -17,9 +17,9 @@ native:
 	    NDK_APPLICATION_MK=$(ANDROID_DIR)/Application.mk NDK_OUT=$(OUT)/ndk NDK_LIBS_OUT=$(OUT)/libs \
 	    LSAF_APPS="$(APPS)" $(foreach app,$(APPS),$(call module_options,$(app)))
 
-$(OUT)/classes.dex: $(wildcard $(JAVA_SRC)/*.java) $(ANDROID_DIR)/LsafActivity.java $(LSAF_ROOT)/mk/android.mk
+$(OUT)/classes.dex: $(wildcard $(JAVA_SRC)/*.java) $(ANDROID_DIR)/LsafActivity.java $(ANDROID_DIR)/ImeDeletion.java $(LSAF_ROOT)/mk/android.mk
 	mkdir -p $(OUT)/classes
-	javac --release 17 -classpath $(ANDROID_JAR) -d $(OUT)/classes $(JAVA_SRC)/*.java $(ANDROID_DIR)/LsafActivity.java
+	javac --release 17 -classpath $(ANDROID_JAR) -d $(OUT)/classes $(JAVA_SRC)/*.java $(ANDROID_DIR)/LsafActivity.java $(ANDROID_DIR)/ImeDeletion.java
 	jar cf $(OUT)/sdl.jar -C $(OUT)/classes .
 	$(TOOLS)/d8 --min-api 24 --lib $(ANDROID_JAR) --output $(OUT) $(OUT)/sdl.jar
 

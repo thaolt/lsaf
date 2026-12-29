@@ -20,16 +20,26 @@ void lsaf_textedit_enable(lv_obj_t *field)
     lv_obj_add_event_cb(field, clear_on_blur, LV_EVENT_DEFOCUSED, NULL);
 }
 
+/* A synchronous LV_EVENT_VALUE_CHANGED handler can destroy its textarea.
+ * A tree membership check would itself dereference the freed object. */
+static void track_delete(lv_event_t *event)
+{
+    if (lv_event_get_target(event) == lv_event_get_current_target(event)) {
+        bool *deleted = lv_event_get_user_data(event);
+        *deleted = true;
+    }
+}
+
 static bool has_app_handlers(lv_obj_t *field)
 {
     for (uint32_t i = 0; i < lv_obj_get_event_count(field); i++) {
         lv_event_cb_t cb = lv_event_dsc_get_cb(lv_obj_get_event_dsc(field, i));
-        if (cb != clear_on_blur && cb != lsaf_history_event) return true;
+        if (cb != clear_on_blur && cb != lsaf_history_event && cb != track_delete) return true;
     }
     return false;
 }
 
-bool lsaf_textedit_erase(lv_obj_t *field, selection_t range)
+static bool erase(lv_obj_t *field, selection_t range, const bool *deleted)
 {
     /* Plain fields can delete a whole range in one layout pass. Keep the
      * normal LVGL editing path for app callbacks and constrained fields. */
@@ -46,7 +56,7 @@ bool lsaf_textedit_erase(lv_obj_t *field, selection_t range)
         SDL_memcpy(remaining + prefix, end, suffix);
         lv_textarea_set_text(field, remaining);
         SDL_free(remaining);
-        if (!lv_obj_is_in_widget_tree(field)) return false;
+        if (*deleted) return false;
         lv_textarea_set_cursor_pos(field, range.first);
         return true;
     }
@@ -56,10 +66,20 @@ bool lsaf_textedit_erase(lv_obj_t *field, selection_t range)
     lv_textarea_set_cursor_pos(field, range.end);
     for (uint32_t pos = range.end; pos > range.first; pos--) {
         lv_textarea_delete_char(field);
-        if (!lv_obj_is_in_widget_tree(field) || !lsaf_textedit_editable(field) ||
+        if (*deleted || !lsaf_textedit_editable(field) ||
             lv_textarea_get_cursor_pos(field) != pos - 1) return false;
     }
     return true;
+}
+
+bool lsaf_textedit_erase(lv_obj_t *field, selection_t range)
+{
+    bool deleted = false;
+    lv_event_dsc_t *watch = lv_obj_add_event_cb(field, track_delete, LV_EVENT_DELETE, &deleted);
+    if (!watch) return false;
+    bool ok = erase(field, range, &deleted);
+    if (!deleted) lv_obj_remove_event_dsc(field, watch);
+    return ok && !deleted;
 }
 
 bool lsaf_textedit_cut(lv_obj_t *field)
@@ -138,21 +158,24 @@ static bool insert(lv_obj_t *field, const char *text)
             return false;
         }
     }
-    bool ok = !range.end || lsaf_textedit_erase(field, range);
+    bool deleted = false;
+    lv_event_dsc_t *watch = lv_obj_add_event_cb(field, track_delete, LV_EVENT_DELETE, &deleted);
+    bool ok = watch && (!range.end || erase(field, range, &deleted)) && !deleted;
     if (ok) {
         uint32_t pos = lv_textarea_get_cursor_pos(field);
         lv_textarea_add_text(field, buf);
-        ok = lv_obj_is_in_widget_tree(field) && lv_textarea_get_cursor_pos(field) != pos;
+        ok = !deleted && lv_textarea_get_cursor_pos(field) != pos;
     }
-    if (!ok && original && lv_obj_is_in_widget_tree(field) && lsaf_textedit_editable(field)) {
+    if (watch && !ok && original && !deleted && lsaf_textedit_editable(field)) {
         if (SDL_strcmp(original, lv_textarea_get_text(field))) lv_textarea_set_text(field, original);
-        if (lv_obj_is_in_widget_tree(field)) {
+        if (!deleted) {
             lv_textarea_set_cursor_pos(field, cursor);
             lv_obj_t *label = lv_textarea_get_label(field);
             lv_label_set_text_selection_start(label, range.first);
             lv_label_set_text_selection_end(label, range.end);
         }
     }
+    if (watch && !deleted) lv_obj_remove_event_dsc(field, watch);
     SDL_free(original);
     SDL_free(buf);
     return ok;

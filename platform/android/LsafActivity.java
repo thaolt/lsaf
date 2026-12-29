@@ -110,13 +110,13 @@ public class LsafActivity extends SDLActivity {
             ic = new InputConnectionWrapper(connection, false) {
                 @Override
                 public boolean deleteSurroundingText(int before, int after) {
-                    if (before > 0 && after == 0) return deletePrefix(connection, before);
+                    if (before > 0 && after == 0) return deletePrefix(connection, before, false);
                     return super.deleteSurroundingText(before, after);
                 }
 
                 @Override
                 public boolean deleteSurroundingTextInCodePoints(int before, int after) {
-                    if (before > 0 && after == 0) return deletePrefix(connection, before);
+                    if (before > 0 && after == 0) return deletePrefix(connection, before, true);
                     return super.deleteSurroundingTextInCodePoints(before, after);
                 }
             };
@@ -124,16 +124,15 @@ public class LsafActivity extends SDLActivity {
         }
 
         /* SDL only sends the backspaces, so drop the same text from the IME's copy. */
-        private static boolean deletePrefix(SDLInputConnection connection, int before) {
+        private static boolean deletePrefix(SDLInputConnection connection, int before, boolean codePoints) {
             Editable content = connection.getEditable();
-            int end = Math.max(0, Selection.getSelectionEnd(content));
-            int start = end;
-            for (int i = 0; i < before && start > 0; i++) {
-                start = Character.offsetByCodePoints(content, start, -1);
-            }
+            int end = Math.min(Selection.getSelectionStart(content), Selection.getSelectionEnd(content));
+            int start = ImeDeletion.start(content, end, before, codePoints);
+            int keys = ImeDeletion.backspaces(content, start, end);
+            if (keys == 0) return true;
             content.delete(start, end);
             connection.mCommittedText = content.toString();
-            return connection.deleteSurroundingText(before, 0);
+            return connection.deleteSurroundingText(keys, 0);
         }
     }
 }

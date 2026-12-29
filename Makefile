@@ -17,6 +17,16 @@ $(BUILD)/test-graphemes$(EXE): tests/graphemes.c src/textedit/grapheme.c src/tex
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $< $(LDLIBS) -o $@
 
+# Host tests for the Android editor. No SDK or device required.
+.PHONY: test-android-ime
+test-android-ime: $(BUILD)/test-android-ime$(EXE) $(RUNTIME)
+	javac -d $(BUILD) platform/android/ImeDeletion.java tests/ImeDeletionTest.java
+	java -cp $(BUILD) org.libsdl.app.ImeDeletionTest
+	$(RUNNER) $<
+
+$(BUILD)/test-android-ime$(EXE): tests/android_ime.c src/sdl_ime.c $(OBJECTS) $(FONT_OBJECT) $(CONFIG)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -UNDEBUG $(LDFLAGS) $< $(filter-out %/sdl_ime.o,$(OBJECTS)) $(FONT_OBJECT) $(LDLIBS) -o $@
+
 .PHONY: test-icons
 test-icons: $(BUILD)/test-icons$(EXE) $(RUNTIME)
 	$(RUNNER) $<
