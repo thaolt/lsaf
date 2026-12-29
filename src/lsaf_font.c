@@ -130,8 +130,7 @@ const lv_font_t *lsaf_font(lsaf_font_family_t family, int pixels)
                                            LV_FONT_KERNING_NONE, LV_TINY_TTF_CACHE_GLYPH_CNT);
     }
     if (*face && lsaf_emoji_data_size && !size->emoji) {
-        size->emoji = lv_tiny_ttf_create_data_ex(lsaf_emoji_data, lsaf_emoji_data_size, pixels,
-                                                 LV_FONT_KERNING_NONE, LV_TINY_TTF_CACHE_GLYPH_CNT);
+        size->emoji = lsaf_emoji_create(lsaf_emoji_data, lsaf_emoji_data_size, pixels);
         size->icons->fallback = size->emoji;
     }
     if (*face) (*face)->fallback = &size->symbols;
@@ -172,7 +171,7 @@ void lsaf_fonts_destroy(void)
         lv_tiny_ttf_destroy(sizes[i].sans);
         lv_tiny_ttf_destroy(sizes[i].mono);
         lv_tiny_ttf_destroy(sizes[i].icons);
-        lv_tiny_ttf_destroy(sizes[i].emoji);
+        lsaf_emoji_destroy(sizes[i].emoji);
         sizes[i] = (font_size_t){0};
     }
 }

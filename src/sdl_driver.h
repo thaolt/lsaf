@@ -43,6 +43,8 @@ bool lsaf_sdl_clipboard_has_text(void);
 void lsaf_sdl_mouse_destroy(lsaf_window_t *win);
 bool lsaf_theme_attach(lv_display_t *display);
 void lsaf_fonts_destroy(void);
+lv_font_t *lsaf_emoji_create(const unsigned char *data, uint32_t length, int pixels);
+void lsaf_emoji_destroy(lv_font_t *font);
 lsaf_window_t *lsaf_window_create_internal(const char *title, int width, int height, bool resizable);
 void lsaf_sdl_display_resize(lsaf_window_t *win);
 void lsaf_sdl_display_reset(lsaf_window_t *win);

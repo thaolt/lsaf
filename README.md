@@ -217,7 +217,7 @@ to build and launch one independently. On Linux, use its target name with
 | [todo_sample](samples/todo/src/main.c) | Add tasks with Enter or Add Task, click a task to toggle completion, and use the trash icon to delete it. Tasks last for the session. |
 | [textedit_sample](samples/textedit/src/main.c) | Drag to select, replace Vietnamese text, and try clipboard actions across fields. |
 | [icon_sample](samples/icon/src/main.c) | Search Phosphor Regular by name, alias, macro or codepoint. Select a tile and copy its C macro. |
-| [font_sample](samples/font/src/main.c) | Switch between Noto Sans and Mono. Check Vietnamese accents, LVGL symbols and monochrome emoji. |
+| [font_sample](samples/font/src/main.c) | Switch between Noto Sans and Mono. Check Vietnamese accents, LVGL symbols and emoji. |
 | [widget_sample](samples/widget/src/main.c) | Pause and resume a live chart and compare frame rate, LVGL draw time, and SDL presentation time. |
 
 To build all nine on Linux:
@@ -306,15 +306,27 @@ Custom fonts need their own fallback configuration.
 
 LSAF sets the shared LVGL default theme to **Noto Sans Regular, 15 px**.
 Noto Sans Mono is available at the same sizes. Both use LVGL's Montserrat
-fonts for symbols, followed by Phosphor Regular for icons and Noto Emoji
-Regular for monochrome emoji. Apps that need Japanese can supply their own font.
+fonts for symbols, followed by Phosphor Regular for icons and the selected emoji
+font. Apps that need Japanese can supply their own font.
 
-The four [bundled fonts and their licenses](assets/fonts/) add about 2.5 MiB
-per architecture. The default `EMOJI=mono` renders individual emoji such as
-😀, 🍎 and 🚀 in the surrounding text color. Flags, skin tones and joined
-sequences may appear as separate glyphs or boxes. To save about 870 KiB,
-pass `EMOJI=none` to Make, e.g. `make -j8 EMOJI=none font_sample`.
-This setting only affects rendering. UTF-8 text editing still works.
+Choose an emoji fallback at build time. Only the selected [font and license](assets/fonts/)
+are embedded. Switching modes requires no clean build.
+
+| Make option | Fallback | Approximate font size |
+| --- | --- | --- |
+| `EMOJI=mono` (default) | Noto Emoji Regular in the text color | 868 KiB |
+| `EMOJI=color` | Twemoji Mozilla 0.7.0 with its original palette | 1.41 MiB |
+| `EMOJI=none` | No bundled emoji | 0 |
+
+Run `make -j8 EMOJI=color run-font_sample` or build the Android editor with
+`make -f Makefile.android -j8 EMOJI=color textedit_sample`.
+The color provider uses Tiny TTF to rasterize the bundled COLRv0 layers and
+composites them on demand. It caches up to 48 images across all font sizes
+with a 1 MiB pixel budget, separate from the renderer texture cache.
+
+Both fonts support individual emoji such as 😀, 🍎 and 🚀. Coverage differs by
+font. Flags, skin tones and joined sequences may appear as separate glyphs or
+boxes. The setting only affects rendering. UTF-8 text editing still works.
 
 LVGL's Tiny TTF draws glyphs on demand. LSAF uses the C
 allocator for LVGL so that glyph caches can grow beyond the fixed 64 KiB pool.

@@ -86,10 +86,11 @@ android-run web-run ios-run: run
 include $(LSAF_ROOT)/mk/$(PLATFORM).mk
 # Only the embedded font object needs rebuilding when the selection changes.
 EMOJI ?= mono
-ifneq ($(EMOJI),mono)
-ifneq ($(EMOJI),none)
-$(error Expected EMOJI=mono or EMOJI=none)
+ifneq ($(words $(EMOJI)),1)
+$(error Specify one EMOJI mode)
 endif
+ifeq ($(filter mono color none,$(EMOJI)),)
+$(error Expected EMOJI=mono, color or none)
 endif
 FONT_MODE := $(if $(filter android,$(PLATFORM)),$(OUT),$(BUILD))/emoji.mode
 .PHONY: check-emoji-mode

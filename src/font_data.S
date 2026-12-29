@@ -73,7 +73,9 @@ NAME(lsaf_icons_data_size):
 .balign 4
 .globl NAME(lsaf_emoji_data)
 NAME(lsaf_emoji_data):
-#ifndef LSAF_NO_EMOJI
+#ifdef LSAF_COLOR_EMOJI
+.incbin STR(LSAF_FONTS/TwemojiMozilla.ttf)
+#elif !defined(LSAF_NO_EMOJI)
 .incbin STR(LSAF_FONTS/NotoEmoji-Regular.ttf)
 #endif
 L_emoji_end:
@@ -87,7 +89,9 @@ NAME(lsaf_emoji_data_size):
 #ifdef __wasm__
 .size lsaf_emoji_data_size, 4
 #endif
-#ifndef LSAF_NO_EMOJI
+#ifdef LSAF_COLOR_EMOJI
+.incbin STR(LSAF_FONTS/Twemoji-LICENSE.txt)
+#elif !defined(LSAF_NO_EMOJI)
 .incbin STR(LSAF_FONTS/NotoEmoji-OFL.txt)
 #endif
 
