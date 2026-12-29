@@ -1,12 +1,14 @@
 #include "sdl_driver.h"
 
 /* Read-only data and byte counts from font_data.S. */
-extern const unsigned char lsaf_sans_data[], lsaf_mono_data[];
-extern const uint32_t lsaf_sans_data_size, lsaf_mono_data_size;
+extern const unsigned char lsaf_sans_data[], lsaf_mono_data[], lsaf_icons_data[];
+extern const uint32_t lsaf_sans_data_size, lsaf_mono_data_size, lsaf_icons_data_size;
 
 typedef struct {
     lv_font_t *sans;
     lv_font_t *mono;
+    lv_font_t *icons;
+    lv_font_t symbols;
 } font_size_t;
 
 static font_size_t sizes[257];
@@ -104,9 +106,19 @@ const lv_font_t *lsaf_font(lsaf_font_family_t family, int pixels)
 {
     if (!lv_is_initialized()) return NULL;
     if (pixels < 1 || pixels > 256) return NULL;
-    if (family != LSAF_FONT_SANS && family != LSAF_FONT_MONO) return NULL;
+    if (family != LSAF_FONT_SANS && family != LSAF_FONT_MONO && family != LSAF_FONT_ICONS)
+        return NULL;
 
     font_size_t *size = &sizes[pixels];
+    if (!size->icons) {
+        size->icons = lv_tiny_ttf_create_data_ex(lsaf_icons_data, lsaf_icons_data_size, pixels,
+                                                 LV_FONT_KERNING_NONE, LV_TINY_TTF_CACHE_GLYPH_CNT);
+        if (!size->icons) return NULL;
+        /* Copy the descriptor only. The shared Montserrat data stays immutable. */
+        size->symbols = pixels < 28 ? lv_font_montserrat_14 : lv_font_montserrat_32;
+        size->symbols.fallback = size->icons;
+    }
+    if (family == LSAF_FONT_ICONS) return size->icons;
     lv_font_t **face = family == LSAF_FONT_SANS ? &size->sans : &size->mono;
     if (*face) return *face;
 
@@ -116,7 +128,7 @@ const lv_font_t *lsaf_font(lsaf_font_family_t family, int pixels)
         *face = lv_tiny_ttf_create_data_ex(lsaf_mono_data, lsaf_mono_data_size, pixels,
                                            LV_FONT_KERNING_NONE, LV_TINY_TTF_CACHE_GLYPH_CNT);
     }
-    if (*face) (*face)->fallback = pixels < 28 ? &lv_font_montserrat_14 : &lv_font_montserrat_32;
+    if (*face) (*face)->fallback = &size->symbols;
     return *face;
 }
 
@@ -153,6 +165,7 @@ void lsaf_fonts_destroy(void)
     for (size_t i = 1; i < SDL_arraysize(sizes); i++) {
         lv_tiny_ttf_destroy(sizes[i].sans);
         lv_tiny_ttf_destroy(sizes[i].mono);
+        lv_tiny_ttf_destroy(sizes[i].icons);
         sizes[i] = (font_size_t){0};
     }
 }

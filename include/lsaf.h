@@ -2,6 +2,7 @@
 #define LSAF_H
 
 #include <lvgl/lvgl.h>
+#include "lsaf_icons.h"
 
 #include <SDL3/SDL_platform_defines.h>
 
@@ -35,12 +36,14 @@ bool lsaf_web_sync_storage(void);
 
 typedef enum {
     LSAF_FONT_SANS,
-    LSAF_FONT_MONO
+    LSAF_FONT_MONO,
+    LSAF_FONT_ICONS
 } lsaf_font_family_t;
 
 /* On the UI thread between lsaf_init and lsaf_deinit. Fonts are cached by
  * family and pixel size (1..256). Borrow the result, never free or resize it.
- * Returns NULL on failure. Both families include LVGL symbol fallback. */
+ * Returns NULL on failure. Sans and Mono fall back to LVGL symbols
+ * and Phosphor Regular. Use ICONS for standalone LSAF_ICON_* glyphs. */
 const lv_font_t *lsaf_font(lsaf_font_family_t family, int pixels);
 const lv_font_t *lsaf_get_default_font(void);
 

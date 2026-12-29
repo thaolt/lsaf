@@ -39,7 +39,7 @@ make -f Makefile.win32 -j8
 make -f Makefile.win32 -j8 run-calculator_sample
 ```
 
-The build places all eight 64-bit executables in `build/win32/`. To run a
+The build places all nine 64-bit executables in `build/win32/`. To run a
 sample on Windows, copy its `.exe` and the accompanying DLLs together
 (`SDL3.dll` and, when supplied by MinGW, `libwinpthread-1.dll`).
 
@@ -216,13 +216,14 @@ to build and launch one independently. On Linux, use its target name with
 | [calculator_sample](samples/calculator/src/main.c) | Enter arithmetic expressions with the mouse, keyboard, or numeric keypad. |
 | [todo_sample](samples/todo/src/main.c) | Add tasks with Enter or Add Task, click a task to toggle completion, and use the trash icon to delete it. Tasks last for the session. |
 | [textedit_sample](samples/textedit/src/main.c) | Drag to select, replace Vietnamese text, and try clipboard actions across fields. |
+| [icon_sample](samples/icon/src/main.c) | Search Phosphor Regular by name, alias, macro or codepoint. Select a tile and copy its C macro. |
 | [font_sample](samples/font/src/main.c) | Switch between Noto Sans and Mono. Check Vietnamese accents and LVGL icons. |
 | [widget_sample](samples/widget/src/main.c) | Pause and resume a live chart and compare frame rate, LVGL draw time, and SDL presentation time. |
 
-To build all eight on Linux:
+To build all nine on Linux:
 
 ```sh
-make -j8 sample widget_sample login_sample multi_window_sample calculator_sample todo_sample font_sample textedit_sample
+make -j8 sample widget_sample login_sample multi_window_sample calculator_sample todo_sample font_sample textedit_sample icon_sample
 ```
 
 ## Write a window in C
@@ -281,12 +282,32 @@ if (second) {
   `lsaf_set_quit_on_last_window(false)` to keep it running without windows.
   A callback can call `lsaf_quit()` to end the loop.
 
+## Icons
+
+`lsaf.h` includes [lsaf_icons.h](include/lsaf_icons.h). Its UTF-8 string macros
+cover 1,512 distinct Phosphor Regular glyphs and 18 alternative names.
+Both bundled text families support mixed labels.
+
+```c
+lv_obj_t *caption = lv_label_create(parent);
+lv_label_set_text(caption, LSAF_ICON_SHOPPING_CART "  Giỏ hàng");
+
+lv_obj_t *icon = lv_label_create(parent);
+lv_obj_set_style_text_font(icon, lsaf_font(LSAF_FONT_ICONS, lv_dpx(32)), 0);
+lv_label_set_text(icon, LSAF_ICON_CASH_REGISTER);
+```
+
+Run `make -j8 run-icon_sample` to browse the catalog. Try `cash register`,
+`LSAF_ICON_CASH_REGISTER` or `U+ED80`. Select an icon to see its canonical
+macro and use the copy button to put the name on the clipboard.
+Custom fonts need their own fallback configuration.
+
 ## Fonts
 
 LSAF sets the shared LVGL default theme to **Noto Sans Regular, 15 px**.
 Noto Sans Mono is available at the same sizes. Both use LVGL's Montserrat
-fonts for symbols. Apps that need Japanese can supply their own font.
-The two [bundled fonts and their license](assets/fonts/) add about 1.2 MiB
+fonts for symbols, followed by Phosphor Regular for icons. Apps that need Japanese can supply their own font.
+The three [bundled fonts and their licenses](assets/fonts/) add about 1.6 MiB
 per architecture. LVGL's Tiny TTF draws glyphs on demand. LSAF uses the C
 allocator for LVGL so that glyph caches can grow beyond the fixed 64 KiB pool.
 

@@ -12,6 +12,7 @@
 /* Only ".L" labels are private. Others are data symbols needing a size. */
 #define L_sans_end .Lsans_end
 #define L_mono_end .Lmono_end
+#define L_icons_end .Licons_end
 #else
 .section .rodata
 #define NAME(id) id
@@ -52,6 +53,23 @@ NAME(lsaf_mono_data_size):
 .size lsaf_mono_data_size, 4
 #endif
 
+.balign 4
+.globl NAME(lsaf_icons_data)
+NAME(lsaf_icons_data):
+.incbin STR(LSAF_FONTS/Phosphor.ttf)
+L_icons_end:
+#ifdef __wasm__
+.size lsaf_icons_data, L_icons_end - lsaf_icons_data
+#endif
+.balign 4
+.globl NAME(lsaf_icons_data_size)
+NAME(lsaf_icons_data_size):
+.long L_icons_end - NAME(lsaf_icons_data)
+#ifdef __wasm__
+.size lsaf_icons_data_size, 4
+#endif
+
+.incbin STR(LSAF_FONTS/Phosphor-LICENSE.txt)
 .incbin STR(LSAF_FONTS/OFL.txt)
 #ifdef __ELF__
 .section .note.GNU-stack,"",%progbits

@@ -1,6 +1,6 @@
 LSAF_DIR := .
-PROJECTS := samples/button samples/widget samples/login samples/multi_window samples/calculator samples/todo samples/font samples/textedit
-ANDROID_PROJECTS := samples/login samples/calculator samples/font samples/textedit
+PROJECTS := samples/button samples/widget samples/login samples/multi_window samples/calculator samples/todo samples/font samples/textedit samples/icon
+ANDROID_PROJECTS := samples/login samples/calculator samples/font samples/textedit samples/icon
 # The browser backend has one window.
 WEB_PROJECTS := $(filter-out samples/multi_window,$(PROJECTS))
 # iOS has one window too.
@@ -16,6 +16,11 @@ test-graphemes: $(BUILD)/test-graphemes$(EXE) $(RUNTIME)
 $(BUILD)/test-graphemes$(EXE): tests/graphemes.c src/textedit/grapheme.c src/textedit/grapheme_data.h src/textedit/textedit.h $(CONFIG)
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $< $(LDLIBS) -o $@
+
+.PHONY: test-icons
+test-icons: $(BUILD)/test-icons$(EXE) $(RUNTIME)
+	$(RUNNER) $<
+$(BUILD)/test-icons$(EXE): tests/icons.c samples/icon/src/icons.inc
 
 .PHONY: test-sidebar
 test-sidebar: $(BUILD)/test-sidebar$(EXE) $(RUNTIME)
@@ -49,6 +54,6 @@ test-textedit bench-textedit:
 
 $(BUILD)/test-textedit$(EXE): tests/textedit.c
 $(BUILD)/bench-textedit$(EXE): tests/bench_textedit.c
-$(BUILD)/test-sidebar$(EXE) $(BUILD)/test-textedit$(EXE) $(BUILD)/bench-textedit$(EXE) $(BUILD)/bench-render$(EXE): $(OBJECTS) $(FONT_OBJECT) $(CONFIG)
+$(BUILD)/test-icons$(EXE) $(BUILD)/test-sidebar$(EXE) $(BUILD)/test-textedit$(EXE) $(BUILD)/bench-textedit$(EXE) $(BUILD)/bench-render$(EXE): $(OBJECTS) $(FONT_OBJECT) $(CONFIG)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -UNDEBUG $(LDFLAGS) $(filter %.c,$^) $(OBJECTS) $(FONT_OBJECT) $(LDLIBS) -o $@
 endif
