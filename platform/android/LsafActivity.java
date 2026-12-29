@@ -5,16 +5,19 @@ import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowInsets;
+import android.text.Editable;
 import android.text.Selection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputConnectionWrapper;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.RelativeLayout;
 
 public class LsafActivity extends SDLActivity {
     private static final int CARET_BOTTOM = 0x8001; // src/sdl_ime.c, SDL window pixels
     private static final int FIELD_TOP = 0x8002;
     private static final int FIELD_BOTTOM = 0x8003;
+    private static final int IME_RESTART = 0x8004;
     private int fieldTop, fieldBottom, caretBottom;
     private final int[] origin = new int[2];
     private final Rect visible = new Rect();
@@ -39,11 +42,17 @@ public class LsafActivity extends SDLActivity {
         switch (command) {
             case FIELD_TOP: fieldTop = (Integer) param; return true;
             case FIELD_BOTTOM: fieldBottom = (Integer) param; return true;
+            case IME_RESTART: restartInput(); return true;
             case CARET_BOTTOM: caretBottom = (Integer) param; break;
             default: return super.onUnhandledMessage(command, param);
         }
         if (mLayout != null) updatePan(mLayout.getRootWindowInsets());
         return true;
+    }
+
+    private void restartInput() {
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null && mTextEdit != null) imm.restartInput(mTextEdit);
     }
 
     private void updatePan(WindowInsets insets) {
@@ -100,14 +109,31 @@ public class LsafActivity extends SDLActivity {
 
             ic = new InputConnectionWrapper(connection, false) {
                 @Override
+                public boolean deleteSurroundingText(int before, int after) {
+                    if (before > 0 && after == 0) return deletePrefix(connection, before);
+                    return super.deleteSurroundingText(before, after);
+                }
+
+                @Override
                 public boolean deleteSurroundingTextInCodePoints(int before, int after) {
-                    if (before > 0 && after == 0) {
-                        return connection.deleteSurroundingText(before, 0);
-                    }
+                    if (before > 0 && after == 0) return deletePrefix(connection, before);
                     return super.deleteSurroundingTextInCodePoints(before, after);
                 }
             };
             return ic;
+        }
+
+        /* SDL only sends the backspaces, so drop the same text from the IME's copy. */
+        private static boolean deletePrefix(SDLInputConnection connection, int before) {
+            Editable content = connection.getEditable();
+            int end = Math.max(0, Selection.getSelectionEnd(content));
+            int start = end;
+            for (int i = 0; i < before && start > 0; i++) {
+                start = Character.offsetByCodePoints(content, start, -1);
+            }
+            content.delete(start, end);
+            connection.mCommittedText = content.toString();
+            return connection.deleteSurroundingText(before, 0);
         }
     }
 }

@@ -62,6 +62,7 @@ void lsaf_sdl_keyboard_sync(void);
 void lsaf_sdl_ime_tap(lv_obj_t *field);
 void lsaf_sdl_ime_sync(SDL_Window *window, lv_obj_t *textarea);
 void lsaf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea);
+void lsaf_sdl_ime_key_done(lv_obj_t *field, SDL_Keycode key, uint32_t caret_before);
 bool lsaf_sdl_ime_is_composing(SDL_Window *window);
 void lsaf_sdl_ime_cancel(void);
 void lsaf_sdl_ime_window_closed(SDL_Window *window);

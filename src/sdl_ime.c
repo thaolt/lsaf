@@ -19,7 +19,12 @@ static bool waiting_for_keyboard_hide;
 #define LSAF_CARET_BOTTOM 0x8001
 #define LSAF_FIELD_TOP 0x8002
 #define LSAF_FIELD_BOTTOM 0x8003
+#define LSAF_IME_RESTART 0x8004
 static int last_field_top, last_field_bottom;
+/* The editor mirrors the field as a prefix and the IME's committed text.
+ * Record the caret, length and selection it last saw, so other changes restart it. */
+static uint32_t synced_cursor, synced_sel_start, synced_sel_end;
+static size_t synced_bytes;
 #endif
 
 static void clear_preedit(void)
@@ -255,12 +260,46 @@ static void stop_text_input(void)
     area_valid = false;
 }
 
-static void start_text_input(SDL_Window *window)
-{
 #ifdef __ANDROID__
+static void set_cursor_hint(void)
+{
     char offset[16];
     SDL_snprintf(offset, sizeof(offset), "%u", LV_MIN(lv_textarea_get_cursor_pos(active_field), 256u));
     SDL_SetHintWithPriority("LSAF_ANDROID_CURSOR", offset, SDL_HINT_OVERRIDE);
+}
+
+static void remember_view(void)
+{
+    lv_obj_t *label = lv_textarea_get_label(active_field);
+    synced_cursor = lv_textarea_get_cursor_pos(active_field);
+    synced_bytes = SDL_strlen(lv_textarea_get_text(active_field));
+    synced_sel_start = lv_label_get_text_selection_start(label);
+    synced_sel_end = lv_label_get_text_selection_end(label);
+}
+
+static bool view_changed(void)
+{
+    lv_obj_t *label = lv_textarea_get_label(active_field);
+    return lv_textarea_get_cursor_pos(active_field) != synced_cursor ||
+           SDL_strlen(lv_textarea_get_text(active_field)) != synced_bytes ||
+           lv_label_get_text_selection_start(label) != synced_sel_start ||
+           lv_label_get_text_selection_end(label) != synced_sel_end;
+}
+
+/* LsafActivity builds the editor prefix when the IME connects, so restart it. */
+static void restart_ime(void)
+{
+    set_cursor_hint();
+    SDL_SendAndroidMessage(LSAF_IME_RESTART, 0);
+    remember_view();
+}
+#endif
+
+static void start_text_input(SDL_Window *window)
+{
+#ifdef __ANDROID__
+    set_cursor_hint();
+    remember_view();
 #endif
     update_input_area(window);
     SDL_PropertiesID props = SDL_CreateProperties();
@@ -304,6 +343,9 @@ void lsaf_sdl_ime_sync(SDL_Window *window, lv_obj_t *textarea)
         if (composing && lv_textarea_get_cursor_pos(active_field) != composition_anchor) {
             lsaf_sdl_ime_cancel();
         }
+#ifdef __ANDROID__
+        if (active_window && SDL_TextInputActive(active_window) && view_changed()) restart_ime();
+#endif
         update_input_area(active_window);
     }
 }
@@ -347,7 +389,33 @@ void lsaf_sdl_ime_process_event(const SDL_Event *event, lv_obj_t *textarea)
                       *text != '\n' && *text != '\r';
         clear_preedit();
         lsaf_textedit_insert(textarea, text, typing ? EDIT_TYPING : EDIT_SINGLE);
+#ifdef __ANDROID__
+        remember_view();
+#endif
     }
+}
+
+/* A single Backspace or Delete moves the caret by one step, which the IME mirror
+ * follows. Return adds a line that the mirror never sees, so it always restarts.
+ * Other keys and larger jumps, such as deleting a selection, leave the view out
+ * of sync so the next sync restarts the IME. */
+void lsaf_sdl_ime_key_done(lv_obj_t *field, SDL_Keycode key, uint32_t caret_before)
+{
+#ifdef __ANDROID__
+    bool enter = key == SDLK_RETURN || key == SDLK_KP_ENTER;
+    bool edit = key == SDLK_BACKSPACE || key == SDLK_DELETE || enter;
+    if (!edit || !field || field != active_field) return;
+    if (enter) {
+        if (active_window && SDL_TextInputActive(active_window)) restart_ime();
+        return;
+    }
+    uint32_t caret = lv_textarea_get_cursor_pos(field);
+    if (caret + 1 >= caret_before && caret <= caret_before + 1) remember_view();
+#else
+    (void)field;
+    (void)key;
+    (void)caret_before;
+#endif
 }
 
 bool lsaf_sdl_ime_is_composing(SDL_Window *window)
